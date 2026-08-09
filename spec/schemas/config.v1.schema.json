@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://avpax.dev/schema/config.v1.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "properties": {
+    "version": { "const": 1 },
+    "project": { "type": "string" },
+    "include": { "type": "array", "items": { "type": "string" } },
+    "exclude": { "type": "array", "items": { "type": "string" } },
+    "policy": { "type": "object", "additionalProperties": false, "properties": { "denyCriticalExpansion": { "type": "boolean" }, "denyMaterialExpansion": { "type": "boolean" }, "reviewUnknown": { "type": "boolean" }, "requireSignature": { "type": "boolean" }, "warnOnlyReview": { "type": "boolean" } } },
+    "authorities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action"],
+        "properties": {
+          "actor": { "type": "string" },
+          "action": { "type": "string", "minLength": 1 },
+          "resource": { "type": "string" },
+          "effect": { "type": "string" },
+          "scope": { "type": "string" },
+          "constraints": { "type": "array", "items": { "type": "string" } },
+          "trustBoundary": { "type": "string" },
+          "severity": { "enum": ["low", "medium", "high", "critical"] },
+          "materiality": { "enum": ["none", "material", "critical"] }
+        }
+      }
+    }
+  }
+}

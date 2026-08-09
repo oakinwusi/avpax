@@ -1,0 +1,17 @@
+name: AVPax release gate
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  release-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: ./.github/actions/avpax-release-gate
+        with: {target: fixtures/invoice-agent/v1, baseline: .avpax/release-assurance/invoice-agent-v1-baseline.json, policy: .avpax/release-assurance/policy.json, output: release-evidence, review-behavior: fail}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: avpax-release-evidence, path: release-evidence}

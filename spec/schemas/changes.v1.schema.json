@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://avpax.dev/schema/changes.v1.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "changes", "summary"],
+  "properties": {
+    "schemaVersion": { "const": "1" },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "critical", "material"],
+        "properties": {
+          "type": { "enum": ["added", "removed", "expanded", "contracted", "modified", "unchanged", "unknown"] },
+          "before": { "$ref": "https://avpax.dev/schema/authority.v1.schema.json#/$defs/authority" },
+          "authority": { "$ref": "https://avpax.dev/schema/authority.v1.schema.json#/$defs/authority" },
+          "critical": { "type": "boolean" },
+          "material": { "type": "boolean" }
+        }
+      }
+    },
+    "summary": { "$ref": "#/$defs/summary" },
+    "surfaceChanges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "kind", "material", "critical"],
+        "properties": {
+          "type": { "enum": ["added", "removed", "expanded", "contracted", "modified", "unchanged", "unknown"] },
+          "kind": { "type": "string" },
+          "before": {
+            "oneOf": [
+              { "type": "null" },
+              { "$ref": "https://avpax.dev/schema/surface.v1.json#/$defs/surface" }
+            ]
+          },
+          "after": {
+            "oneOf": [
+              { "type": "null" },
+              { "$ref": "https://avpax.dev/schema/surface.v1.json#/$defs/surface" }
+            ]
+          },
+          "material": { "type": "boolean" },
+          "critical": { "type": "boolean" }
+        }
+      }
+    },
+    "surfaceSummary": { "$ref": "#/$defs/summary" }
+  },
+  "$defs": {
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["added", "removed", "expanded", "contracted", "modified", "unchanged", "unknown", "critical", "material"],
+      "properties": {
+        "added": { "type": "integer" },
+        "removed": { "type": "integer" },
+        "expanded": { "type": "integer" },
+        "contracted": { "type": "integer" },
+        "modified": { "type": "integer" },
+        "unchanged": { "type": "integer" },
+        "unknown": { "type": "integer" },
+        "critical": { "type": "integer" },
+        "material": { "type": "integer" }
+      }
+    }
+  }
+}

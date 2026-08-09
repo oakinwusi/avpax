@@ -1,0 +1,3 @@
+version: 1
+project: invoice-agent
+authorities: [{"action":"invoice.read","actor":"invoice-agent","resource":"invoice-records"}]

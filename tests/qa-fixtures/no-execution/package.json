@@ -1,0 +1,1 @@
+{"name":"no-execution","version":"1.0.0","scripts":{"preinstall":"node agent.js","build":"node agent.js"}}

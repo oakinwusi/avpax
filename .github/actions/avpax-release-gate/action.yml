@@ -1,0 +1,41 @@
+name: AVPax release gate
+description: Run the local AVPax AI release assurance gate
+inputs:
+  target:
+    description: Intentional application or agent directory to scan; do not point this at the repository containing the gate bundle
+    required: false
+    default: fixtures/invoice-agent/v1
+  baseline:
+    description: Path to the accepted baseline for the selected target
+    required: false
+    default: .avpax/release-assurance/invoice-agent-v1-baseline.json
+  policy:
+    description: Path to policy JSON
+    required: false
+  output:
+    description: Evidence package directory
+    required: false
+    default: release-evidence
+  review-behavior:
+    description: warn to continue on REVIEW, fail to block
+    required: false
+    default: fail
+  signing-key:
+    description: Optional owner-only encrypted Ed25519 private key path
+    required: false
+  passphrase:
+    description: Signing passphrase supplied by the runner secret
+    required: false
+outputs:
+  verdict:
+    description: PASS, REVIEW, or FAIL
+  release-digest:
+    description: SHA-256 digest of the exact release index
+  evidence-digest:
+    description: SHA-256 digest of the evidence manifest
+  attestation-path:
+    description: Path to the signed DSSE attestation when signing is enabled
+  
+runs:
+  using: node20
+  main: index.js

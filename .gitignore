@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.tgz
+.avpax/*
+!.avpax/release-assurance/
+!.avpax/release-assurance/baseline.json
+!.avpax/release-assurance/invoice-agent-v1-baseline.json
+coverage/

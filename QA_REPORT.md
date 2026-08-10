@@ -1,208 +1,185 @@
-# AVPax v0.1 launch-contract QA report
+# AVPax v0.1 Launch UX — Independent Sol QA
 
-Status: **FAIL**
+## Superseding result
 
-Tested candidate: `780771a065f7c8b2c11f31d390ab72909c76cf55`
-on `feat/v0.1-launch-ux`. The starting repository was clean, had no remote,
-and matched the requested commit. Product code was not modified during QA.
+**Verdict: FAIL**  
+**QA date:** 2026-08-09 (America/New_York)  
+**Tested implementation:** `57d24aed35279f834c76f241802c613c01e670a7`  
+**Branch:** `feat/v0.1-launch-ux`
 
-## Reproduced passing behavior
+This report supersedes the earlier FAIL report committed as
+`85a9f6db82c104f375a50db221698200dcc0746c`, which tested implementation
+`780771a065f7c8b2c11f31d390ab72909c76cf55`. The remediation fixed every
+previously reproduced first-trust, pointer, packaging, Action-bundle, and
+baseline-lineage blocker. Three material launch-contract defects remain in the
+typed output boundary.
 
-- Fresh `npm ci` with an isolated writable cache: PASS.
-- TypeScript build and Action build check: PASS.
-- Existing suite: **55 passed, 0 failed**.
-- Package identity: `avpax@0.1.0`, public access, sole `avpax` bin: PASS.
-- Local packed-package `npx --no-install avpax init`, bare `verify`, and
-  `verify .`: PASS/0 in an unrelated project.
-- Repeated bare verification: PASS/0 with distinct evidence run paths.
-- First baseline records the release, evidence, policy, config, catalogs,
-  detector, tool-build, acceptance label, and visible
-  `local-operator-unverified` fallback assertion.
-- Second init and verify do not mutate the accepted baseline.
-- CI init requires both `--allow-ci-init` and an accepted-by assertion:
-  missing either returns 30; both return 0.
-- Baseline replacement requires acceptance fields and compare-and-swap:
-  missing `--supersede` returns 30, mismatch returns 40, exact digest returns 0.
-- Invoice v1 against v2 `email.send`: FAIL/20 with
-  `authority.critical-expansion`.
-- Observed stable exits: 0, 10, 20, 30, 40, 50, and 70.
-- Explicit human output is on stderr with empty stdout; non-TTY/CI auto output
-  is JSON; TTY auto output is human.
-- After an ordinary PASS followed by FAIL/20, `latest-successful.json` remains
-  unchanged and `latest-attempt.json` points to the failed run.
-- Generated workflow/Action can run the unchanged initialized fixture and
-  emits its four declared outputs.
-- Core has no IDE/vendor runtime dependency. Claims remain non-certifying and
-  do not promise generated tests, application test execution, or HTML reports.
+QA was run from an isolated clone of the exact implementation commit. Product
+code was not edited. No remote, publication, tag, merge, rename, or Trash
+operation was performed.
 
-The npm registry returned 404 for `avpax` on 2026-08-09. Exact public
-`npx avpax` therefore remains unavailable until separately authorized
-publication; local package/bin selection was verified without publication.
+## Blocking findings
 
-## Launch blockers
+### LUX-RETEST-001 — Default `auto` mode drops JSON for pre-emission errors
 
-### L1 — Incomplete init reports contradictory exits and marks REVIEW evidence successful
+**Severity:** High  
+**Affected file:** `src/bin.ts`
 
-Severity: **critical launch blocker**.
+The default output mode is contractually `auto`. A successful command in a
+non-TTY or CI process emits JSON, but a command-line/configuration failure that
+occurs before the command renderer runs emits no stdout object unless the user
+explicitly wrote `--format json` or `--format auto`.
 
-With a project containing `Function('return 1')()`, run:
+Reproduction using the packed executable from a non-TTY process:
 
 ```sh
-avpax init . --accepted-by qa --format json
-echo $?
-cat .avpax/release-assurance/latest-successful.json
+avpax verify --unknown-option x
 ```
 
-Expected: REVIEW with process exit 10; no latest-successful pointer may be
-created or advanced.
+Actual: process exit `30`, empty stdout, and
+`avpax: unknown option --unknown-option` on stderr. `CI=1` has the same result.
 
-Actual: stdout says `outcome: "REVIEW"` and `exitCode: 10`, but the process
-returns **0**. `latest-successful.json` is created and points to evidence whose
-`decision.json` is REVIEW/10. Even complete init reports PASS/0 while its bound
-initial evidence decision is REVIEW/10 (`baseline.missing`). A direct `scan`
-of the same dynamic project also reports PASS/0 while its structured coverage
-is incomplete.
+Expected: because omitted `--format` means `auto`, non-TTY and CI execution must
+emit exactly one schema-valid JSON result on stdout, retain diagnostic text on
+stderr, and exit `30`.
 
-Affected file: `packages/release-core/src/cli.ts` (`init`).
+Cause: the top-level rejection path selects JSON only when the request text is
+explicitly `json`, or explicitly `auto` in a non-TTY/CI context. It does not
+treat an omitted format as `auto`.
 
-### L2 — The stable JSON v1 contract is neither closed nor implemented consistently
+### LUX-RETEST-002 — Agent result schema/runtime boundary is not recursively closed or fully enforced
 
-Severity: **critical launch blocker**.
+**Severity:** High  
+**Affected files:** `schemas/cli-result.v1.schema.json`,
+`packages/release-core/src/cli.ts`, `src/bin.ts`
 
-The committed `schemas/cli-result.v1.schema.json` has
-`additionalProperties: true`, is not used for runtime validation, and defines
-only a small subset of the frozen envelope. Actual verify PASS/REVIEW/FAIL
-objects omit required `summary`; they also omit the promised normalized
-baseline digest, structured coverage, change counts, and next action. `diff`
-omits outcome, exit code, reason codes, and summary and emits string
-`schemaVersion: "1"`. Paths are absolute rather than stable relative POSIX
-paths. `keygen --format json` is rejected with exit 30 because `format` is not
-an allowed keygen option.
+All generated result samples tested in explicit JSON mode validate against the
+committed schema. The security contract itself is nevertheless not closed:
 
-Reproductions:
+- `surfaceChanges[].before` and `.after` accept arbitrary nested fields;
+- `localArtifactDigests.catalogs` is open;
+- `limitations` has no item contract;
+- the runtime validator checks only a shallow subset of the committed schema;
+- top-level error envelopes emitted by `src/bin.ts` bypass the runtime result
+  validator entirely.
 
-```sh
-avpax verify . --format json
-avpax diff --baseline .avpax/release-assurance/baseline.json --format json
-avpax keygen --name qa --output-dir /tmp/qa-key --passphrase qa --format json
+Independent reproduction: generate the valid Invoice v2 `diff` JSON, add
+`surfaceChanges[0].before.unexpectedSecurityField = true`, then validate it with
+an independent JSON Schema 2020-12 validator. The committed schema returns
+valid with no errors.
+
+Expected: recursively close all security/agent-facing nested result structures,
+and validate every result—including exits `30`, `40`, `50`, and `70`—against
+the same complete runtime contract before writing stdout.
+
+### LUX-RETEST-003 — `diff` JSON contradicts the shell and frozen CLI contract
+
+**Severity:** High  
+**Affected file:** `packages/release-core/src/cli.ts`
+
+The frozen Phase 1 contract says `diff` reports findings without a policy
+verdict, and returns `0` when the diff operation succeeds. For the Invoice v2
+candidate, the process correctly returns `0`, but its typed JSON says:
+
+```json
+{"command":"diff","outcome":"FAIL","exitCode":20}
 ```
 
-Expected: one object conforming to one recursively closed v1 schema for every
-command and outcome. Actual: verify and diff do not validate against the
-committed schema; keygen rejects the format flag.
+The same invocation includes the expected critical `email.send` change data.
+This makes shell automation and JSON/agent automation disagree about the same
+command.
 
-Affected files: `packages/release-core/src/cli.ts`, `src/bin.ts`,
-`schemas/cli-result.v1.schema.json`.
+Expected: a successful informational `diff` result must report command success
+and exit `0`, while carrying critical/material findings in its change fields;
+it must not invent a gate verdict.
 
-### L3 — Packaging is workspace-state dependent and the hygiene check is ineffective
+## Independently reproduced passes
 
-Severity: **critical launch blocker**.
+- Repository started clean at the exact hash and branch, with no remotes.
+- Package identity is `avpax@0.1.0`, it is not private, and `avpax` is the sole
+  executable. No confusing `avpax-ra` package/bin alias remains.
+- Locked clean install succeeded in the isolated copy; build/typecheck passed.
+- Full repository suite: **60/60 passed**, 0 failed/skipped/cancelled.
+- Packed CLI in an unrelated project:
+  - `npx --no-install avpax init --accepted-by qa:sol` -> PASS/0;
+  - bare `npx --no-install avpax verify` -> PASS/0;
+  - installed `avpax verify .` -> PASS/0;
+  - repeated default verification created distinct immutable evidence runs.
+- Explicit `--format human` is materially distinct (human status on stderr);
+  explicit `--format json` emits one JSON object on stdout. Explicit JSON
+  samples for PASS/0, REVIEW/10, FAIL/20, invalid/30, integrity/40,
+  incomplete/50, internal/70, and `diff` all parsed and validated independently.
+- TTY `auto` selected human output; non-TTY/CI successful commands selected
+  JSON. The remaining pre-emission error defect is LUX-RETEST-001.
+- Initial baseline acceptance recorded explicit acceptance data and all bound
+  digests. The fallback is visibly `local-operator-unverified` in the baseline
+  and human output.
+- Incomplete `init` preserved an explicit auditable baseline, returned
+  REVIEW/10 at both result and process layers, wrote `latest-attempt`, and did
+  not create/advance `latest-successful`.
+- Second `init` refused mutation. CI init required both `--allow-ci-init` and an
+  explicit accepting assertion.
+- Baseline replacement refused omission (`30`) and wrong compare-and-swap
+  digest (`40`) without mutation; the exact digest succeeded and recorded
+  `supersedesBaselineDigest`, new `acceptedBy`, and the acceptance label.
+- Missing-baseline verification returned REVIEW/10 with an evidence path and
+  manifest digest, updated `latest-attempt`, and did not create
+  `latest-successful`.
+- PASS, REVIEW, and FAIL pointer semantics held. Pointers were relative,
+  project-contained JSON hints; failed/reviewed runs did not advance the last
+  successful pointer.
+- Init preflight against a hostile managed target made no partial change and
+  preserved unmanaged files. A forced mid-write permission failure rolled back
+  config, policy, Action, workflow, baseline, evidence, and state files while
+  preserving the unmanaged marker.
+- Invoice v1 baseline vs v2 detected `email.send` as critical and returned
+  FAIL/20 with `authority.critical-expansion`.
+- The self-contained copied Action returned PASS/0, REVIEW/10, and FAIL/20,
+  propagated exits, and emitted verdict, release digest, evidence digest, and
+  attestation-path outputs. Rebuilding left the committed bundle unchanged.
+- IDE/agent integration is shell + JSON + exits, has no vendor runtime
+  dependency, makes no partnership/plugin claim, and every shipped integration
+  template keeps baseline acceptance/replacement under human control.
+- README and integration docs explicitly disclaim comprehensive discovery,
+  generated/executed application tests, HTML reports, certification, and
+  official vendor partnerships.
 
-From a pristine exact archive, repeated pack produced 65 files:
+## Package reproducibility and hygiene
 
-- SHA-1: `9003ee9bfeb29095c5842ee74bd7170d1815a8c0`
-- SHA-256: `867c8d35b25cccb3c3b1583108ba4ebe228e203fd0f07d64613b6fc9676ebd3d`
+Both the pristine build pack and the post-test pack produced the same 67-file
+tarball:
 
-After the required 55-test suite, pack produced 71 files:
+- npm SHA-1: `8c8f6bf46d60bd88acd9e30ffdeb1f93bc901008`
+- SHA-256: `2d11e3c35bdbde34a380faf9609dfcccddea2f8127771b7366d2d69a3ff8e1af`
+- packed size: 179,943 bytes
+- unpacked size: 896,424 bytes
 
-- SHA-1: `945e61a5a31ccd6827afe9a8f36317c5953cb8ab`
-- SHA-256: `0230b26be8c90d1a74737dc7bfc8335753a0a6a42fb1c2db2b693f5801ce3c70`
+The tarball contained no generated `.avpax` fixture state, pointers,
+`node_modules`, caches, tarballs, private keys, key-like files, or QA temporary
+paths. An injected stale `dist/stale-launch-artifact.txt` and injected
+`dist/qa-private.pem` each caused package validation to fail closed. An
+arbitrary root private-key-like file was excluded from the packlist. Required
+runtime, schemas, catalogs, fixtures, docs, templates, and Action files were
+present.
 
-The extra files are fixture `.avpax/release-assurance/latest*.json` pointers
-containing absolute temporary paths. Additionally, placing either
-`dist/stale-launch-artifact.txt` or `dist/qa-private.pem` before pack succeeds
-and includes that file. There is no clean script; prepack does not clean dist;
-`validate-package.mjs` only scans the Action directory rather than the package
-file set.
+## Public registry fact and launch boundary
 
-Expected: identical clean contents independent of prior tests/builds, with
-stale outputs and key-like files rejected. Actual: contents and hashes vary and
-key-like/stale dist files are accepted.
+On 2026-08-09, read-only `npm view avpax version --json` returned npm `E404`:
+`avpax@*` is not published in the public registry. The package is locally
+packable/installable and its name/bin selection is ready, but exact public
+`npx avpax ...` remains unavailable until a separately authorized npm publish.
 
-Affected files: `package.json`, `.gitignore`, `scripts/validate-package.mjs`,
-package build/pack workflow, and fixture test cleanup.
+## Bounded remediation handoff
 
-### L4 — Initialized projects use a stale self-contained Action bundle
+1. Make omitted `--format` behave exactly like `--format auto` in the top-level
+   error path; add non-TTY and CI regression tests for invalid and internal
+   errors without an explicit format flag.
+2. Recursively close `cli-result.v1`, use canonical reusable definitions for
+   surfaces/catalog maps/limitations, and make both normal and error emission
+   pass through one complete runtime validator. Add independent negative tests
+   for nested unknown/type-invalid fields.
+3. Make successful `diff` emit `SUCCESS`/`0` with no gate verdict while
+   preserving its change/materiality payload; assert process/result consistency.
 
-Severity: **high launch blocker**.
-
-The Action entrypoint uses the current built core only when repository `dist`
-exists. `init` copies the Action into an unrelated project where that path does
-not exist, so it falls back to `bundle/cli.js`. That bundle still contains
-`only --format json is supported` and the legacy fixed
-`.avpax/release-assurance/run` behavior; it does not contain init trust,
-supersede, latest-successful, or the stable result envelope. The build script
-does not rebuild it from current source; it merely copies the stale bundle to a
-second filename.
-
-Expected: self-contained Action and installed CLI execute the same engine and
-result contract. Actual: initialized applications execute the legacy bundled
-CLI. The unchanged demo still happens to PASS, so existing tests do not catch
-the divergence.
-
-Affected files: `.github/actions/avpax-release-gate/index.js`,
-`.github/actions/avpax-release-gate/bundle/cli.js`,
-`.github/actions/avpax-release-gate/bundle/index.js`,
-`scripts/build-action.mjs`.
-
-### L5 — Init preflight is non-atomic and can mutate a project before refusal
-
-Severity: **high**.
-
-Create a project with `.avpax/release-assurance/baseline.json` and policy but
-without `avpax.release.yaml`, then run init. It returns 30 for the existing
-baseline only after creating config, workflow, Action files, baseline example,
-and overwriting policy.
-
-Expected: all collision/trust preflight checks occur before any write, or a
-documented resumable transaction preserves prior files. Actual: failed init
-partially mutates the project and overwrites policy.
-
-Affected file: `packages/release-core/src/cli.ts` (`init`).
-
-### L6 — Attempt pointers and baseline lineage are incomplete
-
-Severity: **medium**.
-
-`verify . --format json` without a baseline creates a complete REVIEW evidence
-run but returns no evidence path and does not create `latest-attempt.json`.
-Successful compare-and-swap baseline replacement does not record the frozen
-`supersedesBaselineDigest` lineage field.
-
-Affected files: `packages/release-core/src/cli.ts`, baseline schema/runtime
-contract, and pointer handling.
-
-### L7 — Agent guidance and launch tests are incomplete
-
-Severity: **medium**.
-
-No launch-specific tests were added; the 55-test suite predates this launch UX
-and misses every blocker above. Some templates, especially the Windsurf
-example, do not explicitly forbid accepting/replacing baselines without human
-approval as required. The internal tool-build seed also retains the stale
-`avpax-release-assurance-build-0.1.0` identifier.
-
-Affected files: `tests/`, `templates/integrations/`, and
-`packages/release-core/src/index.ts`.
-
-## Required remediation and retest
-
-1. Make init a preflighted transaction; make its process exit, JSON result,
-   bound evidence decision, and pointers agree. Never advance successful
-   pointers for REVIEW.
-2. Implement one typed, recursively closed, runtime-validated CLI result for
-   every command and all PASS/REVIEW/FAIL/error paths; support format on every
-   command.
-3. Add deterministic cleaning and validate the exact npm packlist. Exclude
-   generated fixture pointers and reject key-like, cache, archive, and stale
-   build files.
-4. Rebuild the Action bundle deterministically from the current core and test
-   the copied Action in a clean unrelated project.
-5. Record baseline supersession lineage and update attempt pointers for every
-   completed evidence run.
-6. Add launch-specific tests for all reproductions above and make every agent
-   template state the human-only baseline rule.
-
-Independent Sol acceptance must be repeated on the remediated commit. No
-merge, remote creation, push, tag, publication, rename, or external mutation
-was performed in this QA phase.
+Independent Sol QA must rerun after remediation. The candidate is not approved
+for launch or publication by this report.

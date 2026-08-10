@@ -1,185 +1,142 @@
-# AVPax v0.1 Launch UX — Independent Sol QA
+# AVPax v0.1 Launch UX — Final Independent Sol QA
 
-## Superseding result
+Date: 2026-08-09 (America/New_York)
 
-**Verdict: FAIL**  
-**QA date:** 2026-08-09 (America/New_York)  
-**Tested implementation:** `57d24aed35279f834c76f241802c613c01e670a7`  
-**Branch:** `feat/v0.1-launch-ux`
+## Decision
 
-This report supersedes the earlier FAIL report committed as
-`85a9f6db82c104f375a50db221698200dcc0746c`, which tested implementation
-`780771a065f7c8b2c11f31d390ab72909c76cf55`. The remediation fixed every
-previously reproduced first-trust, pointer, packaging, Action-bundle, and
-baseline-lineage blocker. Three material launch-contract defects remain in the
-typed output boundary.
+**PASS**
 
-QA was run from an isolated clone of the exact implementation commit. Product
-code was not edited. No remote, publication, tag, merge, rename, or Trash
-operation was performed.
+The exact implementation candidate
+`0729b2ed11a164e0a1f050b967bb8ad512d94187` satisfies the frozen v0.1 launch
+contract with no material defect found. This report supersedes the prior FAIL
+reports committed as `85a9f6db82c104f375a50db221698200dcc0746c`
+(candidate `780771a065f7c8b2c11f31d390ab72909c76cf55`) and
+`121430b45b7b53883292575dee1f2d3d8502c302`
+(candidate `57d24aed35279f834c76f241802c613c01e670a7`).
 
-## Blocking findings
+This was independent GPT-5.6 Sol High verification. Product code was not
+changed. All execution used a fresh isolated copy or unrelated temporary
+projects.
 
-### LUX-RETEST-001 — Default `auto` mode drops JSON for pre-emission errors
+## Candidate and identity
 
-**Severity:** High  
-**Affected file:** `src/bin.ts`
+- Branch: `feat/v0.1-launch-ux`
+- Tested implementation: `0729b2ed11a164e0a1f050b967bb8ad512d94187`
+- Source state before QA: clean
+- Source remotes: none
+- Package: `avpax@0.1.0`, public access metadata, no `private` flag
+- Executables: sole bin `avpax`
+- No stale `avpax-ra` or `avpax-release-assurance` package/product alias was
+  found outside the historical QA report being superseded.
 
-The default output mode is contractually `auto`. A successful command in a
-non-TTY or CI process emits JSON, but a command-line/configuration failure that
-occurs before the command renderer runs emits no stdout object unless the user
-explicitly wrote `--format json` or `--format auto`.
+## Reproduced checks
 
-Reproduction using the packed executable from a non-TTY process:
+### Locked build and accumulated suite
 
-```sh
-avpax verify --unknown-option x
-```
+- Locked install: PASS (`npm ci`, isolated writable npm cache)
+- Build/typecheck and deterministic Action rebuild: PASS
+- Full test suite: **63 passed, 0 failed, 0 skipped**
+- Independent adversarial harness: **23 groups passed**, covering **40 live
+  CLI result envelopes**
+- Independent JSON Schema draft 2020-12 compilation: PASS
 
-Actual: process exit `30`, empty stdout, and
-`avpax: unknown option --unknown-option` on stderr. `CI=1` has the same result.
+### Three previously open blockers
 
-Expected: because omitted `--format` means `auto`, non-TTY and CI execution must
-emit exactly one schema-valid JSON result on stdout, retain diagnostic text on
-stderr, and exit `30`.
+1. **Default auto errors — PASS.** With `--format` omitted, non-TTY and CI
+   executions each produced exactly one JSON object on stdout for exits 30,
+   40, 50, and 70. Every object's `exitCode` matched the process status and
+   validated through both the runtime validator and the committed schema.
+   Explicit `human`, `json`, and `auto` modes behaved distinctly; a real TTY
+   selected human output.
+2. **Closed schema/runtime parity — PASS.** Representative results for all
+   eight commands and exits 0/10/20/30/40/50/70 validated. Independent probes
+   added unknown top-level fields and unknown nested fields in evidence, diff
+   summaries, and catalog digests; both the JSON Schema and runtime validator
+   rejected them.
+3. **Informational diff — PASS.** Invoice v1-to-v2 `diff` reported critical
+   findings and reason code `authority.critical-expansion` while returning
+   outcome `PASS`, result `exitCode: 0`, and process exit 0. `verify` against
+   the same v1 baseline returned `FAIL`/20.
 
-Cause: the top-level rejection path selects JSON only when the request text is
-explicitly `json`, or explicitly `auto` in a non-TTY/CI context. It does not
-treat an omitted format as `auto`.
+### Launch and trust behavior
 
-### LUX-RETEST-002 — Agent result schema/runtime boundary is not recursively closed or fully enforced
-
-**Severity:** High  
-**Affected files:** `schemas/cli-result.v1.schema.json`,
-`packages/release-core/src/cli.ts`, `src/bin.ts`
-
-All generated result samples tested in explicit JSON mode validate against the
-committed schema. The security contract itself is nevertheless not closed:
-
-- `surfaceChanges[].before` and `.after` accept arbitrary nested fields;
-- `localArtifactDigests.catalogs` is open;
-- `limitations` has no item contract;
-- the runtime validator checks only a shallow subset of the committed schema;
-- top-level error envelopes emitted by `src/bin.ts` bypass the runtime result
-  validator entirely.
-
-Independent reproduction: generate the valid Invoice v2 `diff` JSON, add
-`surfaceChanges[0].before.unexpectedSecurityField = true`, then validate it with
-an independent JSON Schema 2020-12 validator. The committed schema returns
-valid with no errors.
-
-Expected: recursively close all security/agent-facing nested result structures,
-and validate every result—including exits `30`, `40`, `50`, and `70`—against
-the same complete runtime contract before writing stdout.
-
-### LUX-RETEST-003 — `diff` JSON contradicts the shell and frozen CLI contract
-
-**Severity:** High  
-**Affected file:** `packages/release-core/src/cli.ts`
-
-The frozen Phase 1 contract says `diff` reports findings without a policy
-verdict, and returns `0` when the diff operation succeeds. For the Invoice v2
-candidate, the process correctly returns `0`, but its typed JSON says:
-
-```json
-{"command":"diff","outcome":"FAIL","exitCode":20}
-```
-
-The same invocation includes the expected critical `email.send` change data.
-This makes shell automation and JSON/agent automation disagree about the same
-command.
-
-Expected: a successful informational `diff` result must report command success
-and exit `0`, while carrying critical/material findings in its change fields;
-it must not invent a gate verdict.
-
-## Independently reproduced passes
-
-- Repository started clean at the exact hash and branch, with no remotes.
-- Package identity is `avpax@0.1.0`, it is not private, and `avpax` is the sole
-  executable. No confusing `avpax-ra` package/bin alias remains.
-- Locked clean install succeeded in the isolated copy; build/typecheck passed.
-- Full repository suite: **60/60 passed**, 0 failed/skipped/cancelled.
-- Packed CLI in an unrelated project:
-  - `npx --no-install avpax init --accepted-by qa:sol` -> PASS/0;
-  - bare `npx --no-install avpax verify` -> PASS/0;
-  - installed `avpax verify .` -> PASS/0;
-  - repeated default verification created distinct immutable evidence runs.
-- Explicit `--format human` is materially distinct (human status on stderr);
-  explicit `--format json` emits one JSON object on stdout. Explicit JSON
-  samples for PASS/0, REVIEW/10, FAIL/20, invalid/30, integrity/40,
-  incomplete/50, internal/70, and `diff` all parsed and validated independently.
-- TTY `auto` selected human output; non-TTY/CI successful commands selected
-  JSON. The remaining pre-emission error defect is LUX-RETEST-001.
-- Initial baseline acceptance recorded explicit acceptance data and all bound
-  digests. The fallback is visibly `local-operator-unverified` in the baseline
-  and human output.
-- Incomplete `init` preserved an explicit auditable baseline, returned
-  REVIEW/10 at both result and process layers, wrote `latest-attempt`, and did
-  not create/advance `latest-successful`.
-- Second `init` refused mutation. CI init required both `--allow-ci-init` and an
-  explicit accepting assertion.
-- Baseline replacement refused omission (`30`) and wrong compare-and-swap
-  digest (`40`) without mutation; the exact digest succeeded and recorded
-  `supersedesBaselineDigest`, new `acceptedBy`, and the acceptance label.
-- Missing-baseline verification returned REVIEW/10 with an evidence path and
-  manifest digest, updated `latest-attempt`, and did not create
+- Packed `avpax init` and installed `avpax verify` defaulted to the current
+  directory; `verify .` also worked.
+- Immediate unchanged verification returned PASS/0.
+- Repeated bare verification created distinct immutable evidence run paths.
+- Bare init recorded the visibly unauthenticated fallback
+  `local-operator-unverified`, the explicit label `initial-baseline-via-init`,
+  and all required digests.
+- Incomplete init returned REVIEW/10, retained its auditable accepted baseline,
+  wrote `latest-attempt`, and did not create or advance `latest-successful`.
+- Second init refused with exit 30 and did not alter the baseline.
+- CI init refused unless both `--allow-ci-init` and explicit `--accepted-by`
+  were supplied.
+- Baseline replacement refused missing supersession metadata (30), rejected an
+  incorrect compare-and-swap digest (40), and recorded the exact predecessor
+  digest plus acceptance metadata on a valid replacement.
+- Missing-baseline verification returned REVIEW/10 with a complete evidence
+  path and manifest digest, updated `latest-attempt`, and did not create
   `latest-successful`.
-- PASS, REVIEW, and FAIL pointer semantics held. Pointers were relative,
-  project-contained JSON hints; failed/reviewed runs did not advance the last
-  successful pointer.
-- Init preflight against a hostile managed target made no partial change and
-  preserved unmanaged files. A forced mid-write permission failure rolled back
-  config, policy, Action, workflow, baseline, evidence, and state files while
-  preserving the unmanaged marker.
-- Invoice v1 baseline vs v2 detected `email.send` as critical and returned
-  FAIL/20 with `authority.critical-expansion`.
-- The self-contained copied Action returned PASS/0, REVIEW/10, and FAIL/20,
-  propagated exits, and emitted verdict, release digest, evidence digest, and
-  attestation-path outputs. Rebuilding left the committed bundle unchanged.
-- IDE/agent integration is shell + JSON + exits, has no vendor runtime
-  dependency, makes no partnership/plugin claim, and every shipped integration
-  template keeps baseline acceptance/replacement under human control.
-- README and integration docs explicitly disclaim comprehensive discovery,
-  generated/executed application tests, HTML reports, certification, and
-  official vendor partnerships.
+- Atomic init preflight preserved a hostile pre-existing managed target without
+  partial writes. A forced mid-transaction permission failure returned 70,
+  removed only files created by the failed attempt, and preserved an unrelated
+  unmanaged file.
+- `latest-successful` advanced only on PASS and stayed unchanged after REVIEW
+  and FAIL; `latest-attempt` advanced for each attempt.
+- Evidence-bound signed attestation verification passed offline. Accumulated
+  integrity, malformed-input, path/key, redaction, determinism, and evidence
+  attacks remained green in the full suite.
 
-## Package reproducibility and hygiene
+### Output, CLI, Action, and integrations
 
-Both the pristine build pack and the post-test pack produced the same 67-file
-tarball:
+- Every promised command emitted a schema-valid result: `init`, `scan`,
+  `baseline`, `verify`, `diff`, `keygen`, `verify-attestation`, and `standards`.
+- Stable exits reproduced: 0, 10, 20, 30, 40, 50, and 70.
+- JSON mode emitted one object on stdout; diagnostics remained on stderr.
+- Human output was materially distinct from JSON output.
+- The packed, copied, dependency-free Action bundle independently produced:
+  PASS/0, REVIEW/10, and FAIL/20, with matching `verdict`, release digest, and
+  evidence digest outputs.
+- Bundle freshness matched the current core aside from the intentional local
+  import rewrite used by the self-contained bundle.
+- Documentation and all integration snippets use the vendor-neutral shell +
+  JSON + exit-code contract and reserve baseline acceptance/replacement for a
+  human release owner. No vendor runtime dependency or partnership claim was
+  found.
+- Claims remain bounded: AVPax does not claim comprehensive discovery,
+  generated or executed application tests, HTML reporting, certification, or
+  official IDE partnerships.
 
-- npm SHA-1: `8c8f6bf46d60bd88acd9e30ffdeb1f93bc901008`
-- SHA-256: `2d11e3c35bdbde34a380faf9609dfcccddea2f8127771b7366d2d69a3ff8e1af`
-- packed size: 179,943 bytes
-- unpacked size: 896,424 bytes
+## Deterministic package audit
 
-The tarball contained no generated `.avpax` fixture state, pointers,
-`node_modules`, caches, tarballs, private keys, key-like files, or QA temporary
-paths. An injected stale `dist/stale-launch-artifact.txt` and injected
-`dist/qa-private.pem` each caused package validation to fail closed. An
-arbitrary root private-key-like file was excluded from the packlist. Required
-runtime, schemas, catalogs, fixtures, docs, templates, and Action files were
-present.
+Pristine packaging and packaging after the full test run were byte-identical:
 
-## Public registry fact and launch boundary
+- File count: **67**
+- Size: **188,542 bytes**
+- Unpacked size: **949,157 bytes**
+- SHA-1: `9f75d223f5b416c13e7626a941944cdd8ff0a08d`
+- SHA-256: `907da92b6d84b04cd871de4a2a87e277cf5d252e931e10b58b649fe7595c8318`
 
-On 2026-08-09, read-only `npm view avpax version --json` returned npm `E404`:
-`avpax@*` is not published in the public registry. The package is locally
-packable/installable and its name/bin selection is ready, but exact public
-`npx avpax ...` remains unavailable until a separately authorized npm publish.
+The tarball contained the CLI/runtime, closed result schema, standards/schema
+assets, fixtures, documentation/templates, and self-contained Action. It did
+not contain generated `.avpax` state, pointers, node_modules, caches, tarballs,
+private keys, QA temporary paths, or stale build artifacts. Independent
+injection checks proved that root key-like, tarball, and `.avpax` files remain
+outside the packlist and that a stale packaged `dist` bundle makes validation
+fail closed.
 
-## Bounded remediation handoff
+## Public registry limitation
 
-1. Make omitted `--format` behave exactly like `--format auto` in the top-level
-   error path; add non-TTY and CI regression tests for invalid and internal
-   errors without an explicit format flag.
-2. Recursively close `cli-result.v1`, use canonical reusable definitions for
-   surfaces/catalog maps/limitations, and make both normal and error emission
-   pass through one complete runtime validator. Add independent negative tests
-   for nested unknown/type-invalid fields.
-3. Make successful `diff` emit `SUCCESS`/`0` with no gate verdict while
-   preserving its change/materiality payload; assert process/result consistency.
+A read-only lookup of `avpax` on the public npm registry returned **404 Not
+Found** on 2026-08-09. The package name/bin selection and packed/local `npx`
+execution are ready, but the exact public command `npx avpax ...` will not work
+for ordinary users until a separately authorized npm publication occurs. No
+publication, remote creation, push, tag, merge, rename, or other external state
+change was performed during this QA.
 
-Independent Sol QA must rerun after remediation. The candidate is not approved
-for launch or publication by this report.
+## Release conclusion
+
+The candidate is ready for the separately authorized branch integration,
+public repository creation, and npm publication workflow. Those launch actions
+are outside this QA result and remain unexecuted.

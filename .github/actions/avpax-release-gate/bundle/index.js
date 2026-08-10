@@ -57,6 +57,15 @@ function outputArg(a, project) { return resolve(textFlag(a.flags, 'output', `${p
 function formatMode(flags) { const requested = textFlag(flags, 'format', 'auto'); if (requested === 'human')
     return 'human'; if (requested === 'json')
     return 'json'; return process.stdout.isTTY && !process.env.CI && !process.env.GITHUB_ACTIONS ? 'human' : 'json'; }
+function formatModeFromArgv(argv) {
+    const index = argv.findIndex((item) => item === '--format' || item.startsWith('--format='));
+    const requested = index < 0 ? undefined : (argv[index].includes('=') ? argv[index].split('=', 2)[1] : argv[index + 1]);
+    if (requested === 'human')
+        return 'human';
+    if (requested === 'json')
+        return 'json';
+    return process.stdout.isTTY && !process.env.CI && !process.env.GITHUB_ACTIONS ? 'human' : 'json';
+}
 function resultEnvelope(value, command) {
     const raw = value && typeof value === 'object' ? { ...value } : {};
     const code = Number.isInteger(raw.exitCode) ? raw.exitCode : (raw.verdict === 'FAIL' ? EXIT.FAIL : raw.verdict === 'REVIEW' ? EXIT.REVIEW : EXIT.PASS);
@@ -67,18 +76,139 @@ function resultEnvelope(value, command) {
     const evidence = raw.evidence && typeof raw.evidence === 'object' ? { runId: raw.evidence.runId ?? null, path: stable(raw.evidence.path), manifestDigest: raw.evidence.manifestDigest ?? null, attestationPath: stable(raw.evidence.attestationPath) } : { runId: null, path: null, manifestDigest: null, attestationPath: null };
     return { ...raw, output: stable(raw.output), schemaVersion: 1, command, outcome, exitCode: code, reasonCodes: Array.isArray(raw.reasonCodes) ? raw.reasonCodes : [], summary: typeof raw.summary === 'string' ? raw.summary : `${command} completed`, nextAction: typeof raw.nextAction === 'string' ? raw.nextAction : (outcome === 'PASS' || outcome === 'SUCCESS' ? 'No action required.' : 'Inspect the evidence and resolve the reported findings before release.'), project: typeof raw.project === 'string' ? raw.project : null, releaseDigest: typeof raw.releaseDigest === 'string' ? raw.releaseDigest : null, baselineDigest: typeof raw.baselineDigest === 'string' ? raw.baselineDigest : null, coverage, changes, evidence };
 }
-function validateCliResult(value) {
-    const allowed = new Set(['schemaVersion', 'command', 'outcome', 'exitCode', 'reasonCodes', 'summary', 'nextAction', 'project', 'releaseDigest', 'baselineDigest', 'coverage', 'changes', 'evidence', 'verdict', 'output', 'baselinePath', 'outputDir', 'fingerprint', 'standards', 'retrieved', 'localCatalogVersion', 'localArtifacts', 'localArtifactDigestManifest', 'localArtifactDigests', 'catalogDigests', 'data', 'surfaceChanges', 'surfaceSummary', 'changesDetail', 'reason', 'valid', 'baselineReleaseDigest', 'checkedAt', 'policyDigest', 'configDigest', 'authorityDigest', 'surfaceDigest', 'changesDigest', 'checksDigest', 'bomDigest', 'evidenceManifestDigest', 'requiredChecks', 'completedChecks', 'limitations']);
-    for (const key of Object.keys(value))
-        if (!allowed.has(key))
-            throw new Error(`unrecognized CLI result field: ${key}`);
-    if (value.schemaVersion !== 1 || typeof value.command !== 'string' || !['SUCCESS', 'PASS', 'REVIEW', 'FAIL', 'ERROR'].includes(value.outcome) || ![0, 10, 20, 30, 40, 50, 70].includes(value.exitCode) || !Array.isArray(value.reasonCodes) || typeof value.summary !== 'string' || typeof value.nextAction !== 'string' || !value.coverage || typeof value.coverage.complete !== 'boolean' || !Number.isInteger(value.coverage.gapCount) || !value.evidence || typeof value.evidence !== 'object')
+const RESULT_FIELDS = new Set(['schemaVersion', 'command', 'outcome', 'exitCode', 'reasonCodes', 'summary', 'nextAction', 'project', 'releaseDigest', 'baselineDigest', 'coverage', 'changes', 'evidence', 'verdict', 'output', 'baselinePath', 'outputDir', 'fingerprint', 'standards', 'retrieved', 'localCatalogVersion', 'localArtifacts', 'localArtifactDigestManifest', 'localArtifactDigests', 'catalogDigests', 'data', 'surfaceChanges', 'surfaceSummary', 'changesDetail', 'reason', 'valid', 'baselineReleaseDigest', 'checkedAt', 'policyDigest', 'configDigest', 'authorityDigest', 'surfaceDigest', 'changesDigest', 'checksDigest', 'bomDigest', 'evidenceManifestDigest', 'requiredChecks', 'completedChecks', 'limitations']);
+const DIGEST = /^[0-9a-f]{64}$/;
+function closedObject(value, fields, required, label) { if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error(`invalid ${label}`); for (const key of Object.keys(value))
+    if (!fields.has(key))
+        throw new Error(`unrecognized ${label} field: ${key}`); for (const key of required)
+    if (!(key in value))
+        throw new Error(`missing ${label} field: ${key}`); }
+function optionalDigest(value, label) { if (value !== null && value !== undefined && (typeof value !== 'string' || !DIGEST.test(value)))
+    throw new Error(`invalid ${label}`); }
+function validateLocation(value, label) { closedObject(value, new Set(['line', 'jsonPointer']), [], label); if (value.line !== undefined && (!Number.isInteger(value.line) || value.line < 1))
+    throw new Error(`invalid ${label}.line`); if (value.jsonPointer !== undefined && typeof value.jsonPointer !== 'string')
+    throw new Error(`invalid ${label}.jsonPointer`); }
+function validateProvenance(value, label) { closedObject(value, new Set(['detector', 'source', 'location', 'evidenceSha256', 'confidence']), ['detector', 'source', 'location', 'evidenceSha256', 'confidence'], label); if (typeof value.detector !== 'string' || typeof value.source !== 'string' || typeof value.confidence !== 'string' || typeof value.evidenceSha256 !== 'string' || !DIGEST.test(value.evidenceSha256))
+    throw new Error(`invalid ${label}`); validateLocation(value.location, `${label}.location`); }
+function validateAuthority(value, label) { closedObject(value, new Set(['id', 'actor', 'action', 'resource', 'effect', 'scope', 'constraints', 'trustBoundary', 'severity', 'materiality', 'provenance', 'riskMappings']), ['id', 'actor', 'action', 'resource', 'effect', 'scope', 'constraints', 'trustBoundary', 'severity', 'materiality', 'provenance', 'riskMappings'], label); for (const key of ['id', 'actor', 'action', 'resource', 'effect', 'scope', 'trustBoundary'])
+    if (typeof value[key] !== 'string')
+        throw new Error(`invalid ${label}.${key}`); if (!Array.isArray(value.constraints) || value.constraints.some((x) => typeof x !== 'string'))
+    throw new Error(`invalid ${label}.constraints`); if (!['low', 'medium', 'high', 'critical'].includes(value.severity) || !['none', 'material', 'critical'].includes(value.materiality))
+    throw new Error(`invalid ${label}.classification`); validateProvenance(value.provenance, `${label}.provenance`); closedObject(value.riskMappings, new Set(['owasp', 'nist']), ['owasp', 'nist'], `${label}.riskMappings`); if (!Array.isArray(value.riskMappings.owasp) || value.riskMappings.owasp.some((x) => typeof x !== 'string') || !Array.isArray(value.riskMappings.nist) || value.riskMappings.nist.some((x) => typeof x !== 'string'))
+    throw new Error(`invalid ${label}.riskMappings`); }
+function validateSurface(value, label) { closedObject(value, new Set(['id', 'kind', 'name', 'source', 'location', 'evidence', 'confidence']), ['id', 'kind', 'name', 'source', 'location', 'evidence', 'confidence'], label); for (const key of ['id', 'kind', 'name', 'source', 'confidence'])
+    if (typeof value[key] !== 'string')
+        throw new Error(`invalid ${label}.${key}`); validateLocation(value.location, `${label}.location`); closedObject(value.evidence, new Set(['sha256', 'method']), ['sha256', 'method'], `${label}.evidence`); if (typeof value.evidence.sha256 !== 'string' || !DIGEST.test(value.evidence.sha256) || typeof value.evidence.method !== 'string')
+    throw new Error(`invalid ${label}.evidence`); if (!['observed', 'declared', 'inferred', 'unknown'].includes(value.confidence))
+    throw new Error(`invalid ${label}.confidence`); }
+function validateSummary(value, label) { const fields = new Set(['added', 'removed', 'expanded', 'contracted', 'modified', 'unchanged', 'unknown', 'critical', 'material']); closedObject(value, fields, [...fields], label); for (const key of fields)
+    if (!Number.isInteger(value[key]) || value[key] < 0)
+        throw new Error(`invalid ${label}.${key}`); }
+function validateChange(value, label) { closedObject(value, new Set(['type', 'before', 'authority', 'critical', 'material']), ['type', 'critical', 'material'], label); if (!['added', 'removed', 'expanded', 'contracted', 'modified', 'unchanged', 'unknown'].includes(value.type) || typeof value.critical !== 'boolean' || typeof value.material !== 'boolean')
+    throw new Error(`invalid ${label}`); if (value.before !== undefined)
+    validateAuthority(value.before, `${label}.before`); if (value.authority !== undefined)
+    validateAuthority(value.authority, `${label}.authority`); }
+function validateSurfaceChange(value, label) { closedObject(value, new Set(['type', 'kind', 'before', 'after', 'material', 'critical']), ['type', 'kind', 'material', 'critical'], label); if (!['added', 'removed', 'expanded', 'contracted', 'modified', 'unchanged', 'unknown'].includes(value.type) || typeof value.kind !== 'string' || typeof value.material !== 'boolean' || typeof value.critical !== 'boolean')
+    throw new Error(`invalid ${label}`); if (value.before !== null)
+    validateSurface(value.before, `${label}.before`); if (value.after !== null)
+    validateSurface(value.after, `${label}.after`); }
+function validateGap(value, label) { closedObject(value, new Set(['code', 'source', 'evidenceSha256']), ['code', 'source'], label); if (typeof value.code !== 'string' || typeof value.source !== 'string')
+    throw new Error(`invalid ${label}`); optionalDigest(value.evidenceSha256, `${label}.evidenceSha256`); }
+function validateData(value) { closedObject(value, new Set(['authoritySummary', 'surfaceSummary', 'informational']), ['authoritySummary', 'surfaceSummary', 'informational'], 'data'); validateSummary(value.authoritySummary, 'data.authoritySummary'); validateSummary(value.surfaceSummary, 'data.surfaceSummary'); if (value.informational !== true)
+    throw new Error('invalid data.informational'); }
+export function validateCliResult(value) {
+    closedObject(value, RESULT_FIELDS, ['schemaVersion', 'command', 'outcome', 'exitCode', 'reasonCodes', 'summary', 'nextAction', 'project', 'releaseDigest', 'baselineDigest', 'coverage', 'changes', 'evidence'], 'CLI result');
+    if (value.schemaVersion !== 1 || typeof value.command !== 'string' || !['SUCCESS', 'PASS', 'REVIEW', 'FAIL', 'ERROR'].includes(value.outcome) || ![0, 10, 20, 30, 40, 50, 70].includes(value.exitCode) || !Array.isArray(value.reasonCodes) || value.reasonCodes.some((x) => typeof x !== 'string') || typeof value.summary !== 'string' || typeof value.nextAction !== 'string')
         throw new Error('invalid CLI result envelope');
+    if (value.project !== null && typeof value.project !== 'string')
+        throw new Error('invalid CLI result project');
+    optionalDigest(value.releaseDigest, 'releaseDigest');
+    optionalDigest(value.baselineDigest, 'baselineDigest');
+    closedObject(value.coverage, new Set(['complete', 'gapCount']), ['complete', 'gapCount'], 'coverage');
+    if (typeof value.coverage.complete !== 'boolean' || !Number.isInteger(value.coverage.gapCount) || value.coverage.gapCount < 0)
+        throw new Error('invalid CLI result coverage');
+    if (Array.isArray(value.changes))
+        value.changes.forEach((change, index) => validateChange(change, `changes[${index}]`));
+    else {
+        closedObject(value.changes, new Set(['critical', 'material', 'total']), ['critical', 'material', 'total'], 'changes');
+        for (const key of ['critical', 'material', 'total'])
+            if (!Number.isInteger(value.changes[key]) || value.changes[key] < 0)
+                throw new Error(`invalid changes.${key}`);
+    }
+    closedObject(value.evidence, new Set(['runId', 'path', 'manifestDigest', 'attestationPath']), ['runId', 'path', 'manifestDigest', 'attestationPath'], 'evidence');
+    for (const key of ['runId', 'path', 'attestationPath'])
+        if (value.evidence[key] !== null && typeof value.evidence[key] !== 'string')
+            throw new Error(`invalid evidence.${key}`);
+    optionalDigest(value.evidence.manifestDigest, 'evidence.manifestDigest');
+    if (value.verdict !== undefined && !['PASS', 'REVIEW', 'FAIL'].includes(value.verdict))
+        throw new Error('invalid verdict');
+    for (const key of ['output', 'baselinePath', 'outputDir', 'fingerprint', 'retrieved', 'localCatalogVersion', 'localArtifactDigestManifest', 'reason', 'checkedAt'])
+        if (value[key] !== undefined && typeof value[key] !== 'string' && !(key === 'output' && value[key] === null))
+            throw new Error(`invalid ${key}`);
+    if (value.valid !== undefined && typeof value.valid !== 'boolean')
+        throw new Error('invalid valid');
+    if (value.standards !== undefined) {
+        if (!Array.isArray(value.standards))
+            throw new Error('invalid standards');
+        value.standards.forEach((entry, index) => { closedObject(entry, new Set(['id', 'version', 'status', 'retrieved', 'url', 'localSchema', 'localSchemaSha256', 'statementType', 'mappingRevision']), ['id', 'version', 'status', 'retrieved', 'url'], `standards[${index}]`); for (const key of ['id', 'version', 'status', 'retrieved', 'url', 'localSchema', 'localSchemaSha256', 'statementType', 'mappingRevision'])
+            if (entry[key] !== undefined && typeof entry[key] !== 'string')
+                throw new Error(`invalid standards[${index}].${key}`); });
+    }
+    if (value.localArtifacts !== undefined && (!Array.isArray(value.localArtifacts) || value.localArtifacts.some((x) => typeof x !== 'string')))
+        throw new Error('invalid localArtifacts');
+    if (value.localArtifactDigests !== undefined) {
+        closedObject(value.localArtifactDigests, new Set(['cyclonedx', 'catalogs', 'mappingRevision']), ['cyclonedx', 'catalogs', 'mappingRevision'], 'localArtifactDigests');
+        if (typeof value.localArtifactDigests.cyclonedx !== 'string' || typeof value.localArtifactDigests.mappingRevision !== 'string')
+            throw new Error('invalid localArtifactDigests');
+        closedObject(value.localArtifactDigests.catalogs, new Set(['authority', 'detectors', 'standards']), ['authority', 'detectors', 'standards'], 'localArtifactDigests.catalogs');
+        for (const key of ['authority', 'detectors', 'standards'])
+            if (typeof value.localArtifactDigests.catalogs[key] !== 'string')
+                throw new Error(`invalid localArtifactDigests.catalogs.${key}`);
+    }
+    if (value.catalogDigests !== undefined) {
+        closedObject(value.catalogDigests, new Set(['authority', 'detectors', 'standards']), ['authority', 'detectors', 'standards'], 'catalogDigests');
+        for (const key of ['authority', 'detectors', 'standards'])
+            if (typeof value.catalogDigests[key] !== 'string')
+                throw new Error(`invalid catalogDigests.${key}`);
+    }
+    if (value.data !== undefined)
+        validateData(value.data);
+    if (value.surfaceChanges !== undefined) {
+        if (!Array.isArray(value.surfaceChanges))
+            throw new Error('invalid surfaceChanges');
+        value.surfaceChanges.forEach((change, index) => validateSurfaceChange(change, `surfaceChanges[${index}]`));
+    }
+    if (value.surfaceSummary !== undefined)
+        validateSummary(value.surfaceSummary, 'surfaceSummary');
+    if (value.changesDetail !== undefined) {
+        if (!Array.isArray(value.changesDetail))
+            throw new Error('invalid changesDetail');
+        value.changesDetail.forEach((change, index) => validateChange(change, `changesDetail[${index}]`));
+    }
+    for (const key of ['baselineReleaseDigest', 'policyDigest', 'configDigest', 'authorityDigest', 'surfaceDigest', 'changesDigest', 'checksDigest', 'bomDigest', 'evidenceManifestDigest'])
+        if (value[key] !== undefined)
+            optionalDigest(value[key], key);
+    if (value.checkedAt !== undefined && value.checkedAt !== 'deterministic')
+        throw new Error('invalid checkedAt');
+    for (const key of ['requiredChecks', 'completedChecks'])
+        if (value[key] !== undefined && (!Array.isArray(value[key]) || value[key].some((x) => typeof x !== 'string')))
+            throw new Error(`invalid ${key}`);
+    if (value.limitations !== undefined && (!Array.isArray(value.limitations) || value.limitations.some((x, index) => { try {
+        validateGap(x, `limitations[${index}]`);
+        return false;
+    }
+    catch {
+        return true;
+    } })))
+        throw new Error('invalid limitations');
 }
-function emit(value, human, flags, command = 'unknown') { const normalized = resultEnvelope(value, command); validateCliResult(normalized); if (formatMode(flags) === 'json')
+export function emit(value, human, flags, command = 'unknown') { const normalized = resultEnvelope(value, command); validateCliResult(normalized); if (formatMode(flags) === 'json')
     process.stdout.write(`${JSON.stringify(normalized, null, 2)}\n`);
 else
     process.stderr.write(`${human}\n`); return normalized; }
+export function renderCliError(argv, error) { const message = error instanceof Error ? error.message : String(error); const code = typeof error?.exitCode === 'number' ? error.exitCode : EXIT.INTERNAL; const normalized = resultEnvelope({ outcome: 'ERROR', exitCode: code, reasonCodes: ['cli.error'], summary: message, nextAction: 'Correct the command or input and retry.' }, argv[0] ?? 'unknown'); validateCliResult(normalized); if (formatModeFromArgv(argv) === 'json')
+    process.stdout.write(`${JSON.stringify(normalized)}\n`); console.error(`avpax: ${message}`); }
 function uniqueRun(project, digest) { const base = resolve(project, '.avpax/release-assurance/runs'); assertSafePath(base); mkdirSync(base, { recursive: true, mode: 0o700 }); for (let i = 0; i < 8; i++) {
     const p = join(base, `${new Date().toISOString().replaceAll(':', '').replaceAll('.', '')}-${digest.slice(0, 12)}-${randomBytes(4).toString('hex')}`);
     try {
@@ -323,7 +453,10 @@ export async function runCli(argv) {
             assertSafePath(output);
             writeJson(resolve(output), diff);
         }
-        emit({ ...diff, command, outcome: diff.summary?.critical || diff.summary?.material || diff.surfaceSummary?.critical || diff.surfaceSummary?.material ? 'FAIL' : 'PASS', exitCode: diff.summary?.critical || diff.summary?.material || diff.surfaceSummary?.critical || diff.surfaceSummary?.material ? EXIT.FAIL : EXIT.PASS, reasonCodes: diff.summary?.critical ? ['authority.critical-expansion'] : diff.summary?.material ? ['authority.material-expansion'] : [], summary: `Diff completed: ${diff.changes.length} authority and ${diff.surfaceChanges.length} surface changes`, changesDetail: diff.changes, changes: diff.changes }, `Diff completed: ${diff.surfaceChanges.length} surface changes`, a.flags, command);
+        const critical = Boolean(diff.summary?.critical || diff.surfaceSummary?.critical);
+        const material = Boolean(diff.summary?.material || diff.surfaceSummary?.material);
+        const reasonCodes = critical ? ['authority.critical-expansion'] : material ? ['authority.material-expansion'] : [];
+        emit({ ...diff, command, outcome: 'PASS', exitCode: EXIT.PASS, reasonCodes, summary: `Diff completed: ${diff.changes.length} authority and ${diff.surfaceChanges.length} surface changes`, changesDetail: diff.changes, changes: diff.changes, data: { authoritySummary: diff.summary, surfaceSummary: diff.surfaceSummary, informational: true } }, `Diff completed: ${diff.surfaceChanges.length} surface changes`, a.flags, command);
         return;
     }
     if (command === 'verify') {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { validateCliResult } from '../dist/packages/release-core/src/cli.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'dist/src/bin.js');
@@ -57,4 +58,32 @@ test('initialized external project runs the copied self-contained Action', () =>
   const actionRun = spawnSync(process.execPath, [action], { cwd: project, encoding: 'utf8', env: { ...process.env, INPUT_TARGET: '.', INPUT_BASELINE: '.avpax/release-assurance/baseline.json', INPUT_POLICY: '.avpax/release-assurance/policy.json', INPUT_OUTPUT: 'release-evidence', GITHUB_OUTPUT: output } });
   assert.equal(actionRun.status, 0, actionRun.stderr);
   assert.match(readFileSync(output, 'utf8'), /verdict=PASS/);
+});
+
+test('default auto emits one validated JSON object for early errors in non-TTY and CI', () => {
+  const project = mkdtempSync(join(tmpdir(), 'avpax-launch-auto-error-'));
+  const local = run(project, 'verify', '--unknown-option', 'x');
+  assert.equal(local.status, 30); assert.equal(local.stderr.includes('avpax: unknown option'), true);
+  const localValue = JSON.parse(local.stdout); validateCliResult(localValue); assert.equal(localValue.exitCode, 30);
+  const ci = spawnSync(process.execPath, [cli, 'verify', '--unknown-option', 'x'], { cwd: project, encoding: 'utf8', env: { ...process.env, CI: '1' } });
+  assert.equal(ci.status, 30); const ciValue = JSON.parse(ci.stdout); validateCliResult(ciValue); assert.equal(ciValue.exitCode, 30);
+});
+
+test('CLI result runtime validator rejects unknown top-level and nested fields', () => {
+  const project = mkdtempSync(join(tmpdir(), 'avpax-launch-schema-'));
+  const pass = result(project, 'init').value;
+  assert.doesNotThrow(() => validateCliResult(pass));
+  assert.throws(() => validateCliResult({ ...pass, unexpected: true }), /unrecognized CLI result field/);
+  const nested = JSON.parse(JSON.stringify(pass)); nested.evidence.unexpected = true;
+  assert.throws(() => validateCliResult(nested), /unrecognized evidence field/);
+});
+
+test('diff is PASS/0 informational while Invoice v2 verify remains FAIL/20', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'avpax-launch-diff-')); const scan1 = join(dir, 'scan-v1'); const scan2 = join(dir, 'scan-v2'); const baseline = join(dir, 'baseline.json');
+  assert.equal(run(root, 'scan', 'fixtures/invoice-agent/v1', '--output', scan1).status, 0);
+  assert.equal(run(root, 'baseline', '--from', scan1, '--output', baseline, '--accept', 'invoice-v1', '--accepted-by', 'launch-test').status, 0);
+  assert.equal(run(root, 'scan', 'fixtures/invoice-agent/v2', '--output', scan2).status, 0);
+  const diff = run(root, 'diff', '--baseline', baseline, '--candidate', scan2, '--format', 'json'); assert.equal(diff.status, 0);
+  const diffValue = JSON.parse(diff.stdout); validateCliResult(diffValue); assert.equal(diffValue.outcome, 'PASS'); assert.equal(diffValue.exitCode, 0); assert.ok(diffValue.reasonCodes.includes('authority.critical-expansion')); assert.equal(diffValue.data.informational, true); assert.ok(diffValue.data.authoritySummary.critical > 0);
+  const verify = run(root, 'verify', 'fixtures/invoice-agent/v2', '--baseline', baseline, '--output', join(dir, 'verify-v2'), '--format', 'json'); const verifyValue = JSON.parse(verify.stdout); validateCliResult(verifyValue); assert.equal(verify.status, 20); assert.equal(verifyValue.outcome, 'FAIL'); assert.equal(verifyValue.exitCode, 20);
 });

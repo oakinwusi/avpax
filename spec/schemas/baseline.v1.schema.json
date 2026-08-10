@@ -9,7 +9,7 @@
     "surfaces": { "type": "array", "items": { "$ref": "#/$defs/surface" } },
     "authorityManifestDigest": { "$ref": "#/$defs/hex" }, "surfaceManifestDigest": { "$ref": "#/$defs/hex" }, "evidenceManifestDigest": { "$ref": "#/$defs/hex" },
     "policyVersion": { "const": 1 }, "authorityTaxonomyVersion": { "const": "1" }, "canonicalization": { "const": "jcs-sha256-v1" },
-    "acceptedBy": { "type": "string", "minLength": 1 }, "acceptanceLabel": { "type": "string", "minLength": 1 }, "acceptedAt": { "type": "string" },
+    "acceptedBy": { "type": "string", "minLength": 1 }, "acceptanceLabel": { "type": "string", "minLength": 1 }, "acceptedAt": { "type": "string" }, "supersedesBaselineDigest": { "anyOf": [{ "$ref": "#/$defs/hex" }, { "type": "null" }] },
     "configDigest": { "$ref": "#/$defs/hex" }, "policyDigest": { "$ref": "#/$defs/hex" },
     "catalogDigests": { "type": "object", "additionalProperties": false, "required": ["authority", "detectors", "standards"], "properties": { "authority": { "$ref": "#/$defs/hex" }, "detectors": { "$ref": "#/$defs/hex" }, "standards": { "$ref": "#/$defs/hex" } } },
     "detectorVersion": { "const": "literal-authority-v2" }, "toolBuildDigest": { "$ref": "#/$defs/hex" }

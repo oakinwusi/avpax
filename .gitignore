@@ -12,5 +12,6 @@ dist/
 !.avpax/release-assurance/baseline.json
 !.avpax/release-assurance/invoice-agent-v1-baseline.json
 coverage/
+release-evidence/
 **/.avpax/release-assurance/latest*.json
 **/.avpax/release-assurance/runs/

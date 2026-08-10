@@ -6,9 +6,10 @@
   "bin": {
     "avpax": "dist/src/bin.js"
   },
-  "files": ["dist", "spec", "fixtures", "README.md", "NOTICE", "LICENSE", "docs", "schemas", ".github/actions/avpax-release-gate", "templates"],
+  "files": ["dist", "spec", "fixtures/invoice-agent/v1/avpax.release.yaml", "fixtures/invoice-agent/v1/package.json", "fixtures/invoice-agent/v2/avpax.release.yaml", "fixtures/invoice-agent/v2/package.json", "README.md", "NOTICE", "LICENSE", "docs", "schemas", ".github/actions/avpax-release-gate", "templates"],
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-action.mjs",
+    "clean": "node scripts/clean.mjs",
+    "build": "npm run clean && tsc -p tsconfig.json && node scripts/build-action.mjs",
     "test": "node --test tests/*.test.mjs",
     "package:local": "npm run build && npm pack --ignore-scripts",
     "prepack": "npm run build && node scripts/validate-package.mjs",

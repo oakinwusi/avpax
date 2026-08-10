@@ -1,7 +1,7 @@
 # AVPax Release Assurance
 
-> Local MVP status: independently verified by GPT-5.6 Sol High. This is not an
-> approval or certification.
+> Local MVP status: launch-contract remediation candidate; independent Sol High
+> retest is required. This is not an approval or certification.
 
 **AVPax — the release gate for AI-generated applications.**
 
@@ -32,13 +32,13 @@ by NIST, OWASP, CycloneDX, in-toto, DSSE, or SLSA.
 ```sh
 npm ci
 npm run build
-node dist/src/bin.js init . --accepted-by local-review
-node dist/src/bin.js verify .
+node dist/src/bin.js init --accepted-by local-review
+node dist/src/bin.js verify
 ```
 
-The future public package is intended to support the same flow as
-`npx avpax init` and `npx avpax verify`; publication is intentionally separate
-from this repository's development workflow.
+The packed public package is intended to support the same flow as
+`npx avpax init`, `npx avpax verify`, and `avpax verify .`; npm publication is
+intentionally separate from this repository's development workflow.
 
 Baseline acceptance is explicit and auditable: both `--accept <label>` and
 `--accepted-by <assertion>` are required. Extra positionals and unknown flags

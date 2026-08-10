@@ -1,17 +1,48 @@
-name: AVPax release gate
+name: AVPax release assurance
+
 on:
   pull_request:
   push:
+    branches: [main]
     tags: ['v*']
+
 permissions:
   contents: read
+
 jobs:
-  release-gate:
+  checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - uses: ./.github/actions/avpax-release-gate
-        with: {target: fixtures/invoice-agent/v1, baseline: .avpax/release-assurance/invoice-agent-v1-baseline.json, policy: .avpax/release-assurance/policy.json, output: release-evidence, review-behavior: fail}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Node 24
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Build deterministic CLI and Action bundle
+        run: npm run build
+      - name: Run complete test suite
+        run: npm test
+      - name: Validate package contents
+        run: npm run package:validate
+      - name: Inspect packlist without publishing
+        run: npm pack --dry-run --ignore-scripts
+      - name: Run the self-contained Action against the accepted Invoice fixture
+        id: avpax
+        uses: ./.github/actions/avpax-release-gate
+        with:
+          target: fixtures/invoice-agent/v1
+          baseline: .avpax/release-assurance/invoice-agent-v1-baseline.json
+          policy: .avpax/release-assurance/policy.json
+          output: release-evidence
+          review-behavior: fail
+      - name: Upload release evidence
         if: always()
-        with: {name: avpax-release-evidence, path: release-evidence}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: avpax-release-evidence
+          path: release-evidence
+          if-no-files-found: warn

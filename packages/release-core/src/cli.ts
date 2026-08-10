@@ -1,5 +1,5 @@
-import { assertSafePath, authorityCatalog, baselineFromEvidence, canonicalJson, createBaseline, createPolicy, diffAuthorities, diffSurfaces, EXIT, generateKeyPair, loadJson, loadYamlOrJson, makeEvidencePackage, policyDecision, scanProject as rawScanProject, signEvidence, validateBaseline, validateBaselineCompatibility, validateConfig, validatePolicy, verifyAttestationFile, writeJson, type Policy } from './index.js';
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, lstatSync, rmSync } from 'node:fs';
+import { assertSafePath, authorityCatalog, baselineFromEvidence, canonicalJson, createBaseline, createPolicy, diffAuthorities, diffSurfaces, EXIT, generateKeyPair, loadJson, loadYamlOrJson, makeEvidencePackage, policyDecision, safeWriteNoClobber, scanProject as rawScanProject, signEvidence, validateBaseline, validateBaselineCompatibility, validateConfig, validatePolicy, verifyAttestationFile, writeJson, writeJsonNoClobber, type Policy } from './index.js';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, lstatSync, chmodSync, readdirSync, rmdirSync, linkSync } from 'node:fs';
 import { dirname, join, resolve, relative as pathRelative } from 'node:path';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline/promises';
@@ -26,6 +26,121 @@ function validateFormat(flags: Record<string, FlagValue>): void { if (flags.form
 function usage(command?: string): void { const text: Record<string, string> = { init: 'avpax init [path] [--accepted-by <assertion>] [--allow-ci-init] [--format human|json|auto]', scan: 'avpax scan [path] --output <dir> [--config <file>] [--policy <file>] [--format human|json|auto]', baseline: 'avpax baseline --from <evidence-dir> --output <file> --accept <label> --accepted-by <assertion> [--supersede <sha256>]', diff: 'avpax diff --baseline <file> --candidate <evidence-dir> [--output <file>]', verify: 'avpax verify [path] --baseline <file> --policy <file> --output <dir> [--sign-key <file>] [--no-sign] [--format human|json|auto]', keygen: 'avpax keygen --name <name> [--output-dir <dir>] [--passphrase <value>]', 'verify-attestation': 'avpax verify-attestation <envelope> --public-key <file>... --evidence <dir> [--subject <path>]', standards: 'avpax standards [--format human|json|auto]' }; console.log(command ? `${text[command] ?? `avpax ${command}`}\n` : 'AVPax — the release gate for AI-generated applications\n\nCommands: init scan baseline verify diff keygen verify-attestation standards\n'); }
 function projectArg(a: Args): string { return resolve(a.positional[0] ?? '.'); }
 function outputArg(a: Args, project: string): string { return resolve(textFlag(a.flags, 'output', `${project}/.avpax/release-assurance/run`)!); }
+const GITIGNORE_BEGIN = '# >>> AVPax generated state v1 (managed by avpax init) >>>';
+const GITIGNORE_END = '# <<< AVPax generated state v1 <<<';
+const GITIGNORE_BLOCK = `${GITIGNORE_BEGIN}\n.avpax/release-assurance/runs/\n.avpax/release-assurance/latest.json\n.avpax/release-assurance/latest-attempt.json\n.avpax/release-assurance/latest-pass.json\n.avpax/release-assurance/latest-successful.json\n.avpax/keys/\n.avpax/release-assurance/keys/\nrelease-evidence/\n${GITIGNORE_END}\n`;
+type GitignoreIdentity = { dev: number; ino: number; size: number; mode: number; digest: string };
+type GitignoreTransaction = { path: string; existed: boolean; original: Buffer; mode: number; originalStat?: GitignoreIdentity; next: Buffer; applied: boolean; backupPath?: string; tempPath?: string; published?: GitignoreIdentity; retainedBackup?: boolean };
+function countText(haystack: string, needle: string): number { return haystack.split(needle).length - 1; }
+function prepareGitignore(project: string): GitignoreTransaction {
+  const path = resolve(project, '.gitignore'); assertSafePath(path);
+  if (!existsSync(path)) return { path, existed: false, original: Buffer.alloc(0), mode: 0o644, next: Buffer.from(GITIGNORE_BLOCK), applied: false };
+  const st = lstatSync(path);
+  if (!st.isFile() || st.isSymbolicLink() || st.nlink > 1) throw Object.assign(new Error('refusing unsafe .gitignore target'), { exitCode: EXIT.INVALID });
+  const original = readFileSync(path); const text = original.toString('utf8');
+  const exact = countText(text, GITIGNORE_BLOCK);
+  const begin = countText(text, GITIGNORE_BEGIN); const end = countText(text, GITIGNORE_END);
+  const originalDigest = createHash('sha256').update(original).digest('hex');
+  if (exact === 1 && begin === 1 && end === 1) return { path, existed: true, original, mode: st.mode & 0o777, originalStat: { dev: st.dev, ino: st.ino, size: st.size, mode: st.mode & 0o777, digest: originalDigest }, next: original, applied: false };
+  if (begin !== 0 || end !== 0) throw Object.assign(new Error('ambiguous or malformed AVPax .gitignore block'), { exitCode: EXIT.INVALID });
+  const next = Buffer.concat([original, original.length && original[original.length - 1] !== 0x0a ? Buffer.from('\n') : Buffer.alloc(0), Buffer.from(GITIGNORE_BLOCK)]);
+  return { path, existed: true, original, mode: st.mode & 0o777, originalStat: { dev: st.dev, ino: st.ino, size: st.size, mode: st.mode & 0o777, digest: originalDigest }, next, applied: false };
+}
+function sameGitignoreStat(path: string, expected?: GitignoreIdentity): boolean {
+  if (!expected) return !existsSync(path);
+  if (!existsSync(path)) return false;
+  const st = lstatSync(path); return st.isFile() && !st.isSymbolicLink() && st.dev === expected.dev && st.ino === expected.ino && st.size === expected.size && (st.mode & 0o777) === expected.mode && createHash('sha256').update(readFileSync(path)).digest('hex') === expected.digest;
+}
+function gitignoreIdentity(path: string): GitignoreIdentity {
+  const st = lstatSync(path); return { dev: st.dev, ino: st.ino, size: st.size, mode: st.mode & 0o777, digest: createHash('sha256').update(readFileSync(path)).digest('hex') };
+}
+function createGitignoreTemp(path: string, bytes: Buffer, mode: number, suffix: string): string {
+  const temp = `${path}.${suffix}-${process.pid}-${randomBytes(8).toString('hex')}`; assertSafePath(temp); writeFileSync(temp, bytes, { flag: 'wx', mode }); chmodSync(temp, mode); return temp;
+}
+function publishGitignoreNoClobber(source: string, target: string): void {
+  try { linkSync(source, target); } catch (error: any) {
+    if (error?.code === 'EEXIST') throw Object.assign(new Error('.gitignore changed during atomic publication'), { cause: error, exitCode: EXIT.INTEGRITY });
+    throw error;
+  }
+}
+function applyGitignore(tx: GitignoreTransaction): void {
+  if (Buffer.compare(tx.original, tx.next) === 0) return;
+  if (!sameGitignoreStat(tx.path, tx.originalStat)) throw Object.assign(new Error('.gitignore changed during init preflight'), { exitCode: EXIT.INTEGRITY });
+  if (!tx.existed) { safeWriteNoClobber(tx.path, tx.next, tx.mode); tx.published = gitignoreIdentity(tx.path); tx.applied = true; return; }
+  tx.tempPath = createGitignoreTemp(tx.path, tx.next, tx.mode, 'avpax-next');
+  tx.backupPath = `${tx.path}.avpax-backup-${process.pid}-${randomBytes(8).toString('hex')}`;
+  assertSafePath(tx.backupPath);
+  try {
+    renameSync(tx.path, tx.backupPath);
+    if (!sameGitignoreStat(tx.backupPath, tx.originalStat) || !readFileSync(tx.backupPath).equals(tx.original)) {
+      try { publishGitignoreNoClobber(tx.backupPath, tx.path); unlinkSync(tx.backupPath); tx.backupPath = undefined; } catch (error: any) { tx.retainedBackup = true; throw Object.assign(new Error('.gitignore changed during atomic swap'), { cause: error, exitCode: EXIT.INTEGRITY }); }
+      throw Object.assign(new Error('.gitignore changed during atomic swap'), { exitCode: EXIT.INTEGRITY });
+    }
+    publishGitignoreNoClobber(tx.tempPath, tx.path);
+    tx.published = gitignoreIdentity(tx.path);
+    tx.applied = true;
+  } catch (error) {
+    if (tx.backupPath && existsSync(tx.backupPath)) {
+      if (!existsSync(tx.path)) {
+        try { publishGitignoreNoClobber(tx.backupPath, tx.path); unlinkSync(tx.backupPath); tx.backupPath = undefined; } catch { tx.retainedBackup = true; }
+      } else if (!tx.retainedBackup) tx.retainedBackup = true;
+    }
+    if (tx.retainedBackup && tx.backupPath && existsSync(tx.backupPath)) {
+      const recoveryPath = tx.backupPath;
+      throw Object.assign(new Error(`.gitignore changed during atomic publication; original .gitignore retained at ${recoveryPath}`), {
+        cause: error,
+        exitCode: EXIT.INTEGRITY,
+        nextAction: `Recover the original .gitignore; original .gitignore retained at ${recoveryPath}.`
+      });
+    }
+    throw error;
+  } finally {
+    if (tx.tempPath && existsSync(tx.tempPath)) { try { unlinkSync(tx.tempPath); } catch {} }
+    tx.tempPath = undefined;
+  }
+}
+function restoreGitignore(tx: GitignoreTransaction): void {
+  if (!tx.applied) return;
+  if (tx.existed && tx.backupPath && existsSync(tx.backupPath)) {
+    if (tx.published && sameGitignoreStat(tx.path, tx.published)) { unlinkSync(tx.path); }
+    if (!existsSync(tx.path)) { try { publishGitignoreNoClobber(tx.backupPath, tx.path); unlinkSync(tx.backupPath); tx.backupPath = undefined; } catch { tx.retainedBackup = true; } }
+    return;
+  }
+  if (!tx.existed && tx.published && existsSync(tx.path) && sameGitignoreStat(tx.path, tx.published)) unlinkSync(tx.path);
+}
+function finalizeGitignore(tx: GitignoreTransaction): void {
+  if (tx.tempPath && existsSync(tx.tempPath)) { try { unlinkSync(tx.tempPath); } catch {} tx.tempPath = undefined; }
+  if (tx.backupPath && existsSync(tx.backupPath) && tx.published && sameGitignoreStat(tx.path, tx.published)) { unlinkSync(tx.backupPath); tx.backupPath = undefined; }
+}
+type OwnedInitPath = { path: string; dev: number; ino: number; directory: boolean };
+function recordOwned(path: string, owned: OwnedInitPath[]): void { const st = lstatSync(path); owned.push({ path, dev: st.dev, ino: st.ino, directory: st.isDirectory() }); }
+function ensureOwnedDirectory(path: string, owned: OwnedInitPath[]): void {
+  assertSafePath(path); if (existsSync(path)) { const st = lstatSync(path); if (!st.isDirectory() || st.isSymbolicLink()) throw Object.assign(new Error(`unsafe init directory: ${path}`), { exitCode: EXIT.INVALID }); return; }
+  const missing: string[] = []; let cursor = resolve(path);
+  while (!existsSync(cursor)) { missing.push(cursor); const parent = dirname(cursor); if (parent === cursor) break; cursor = parent; }
+  for (const item of missing.reverse()) { assertSafePath(item); try { mkdirSync(item, { mode: 0o700 }); } catch (error: any) { if (error?.code === 'EEXIST') throw Object.assign(new Error(`managed directory appeared during init: ${item}`), { cause: error, exitCode: EXIT.INTEGRITY }); throw error; } recordOwned(item, owned); }
+}
+function removeOwned(owned: OwnedInitPath[]): void {
+  for (const entry of [...owned].reverse()) {
+    try {
+      if (!existsSync(entry.path)) continue; const st = lstatSync(entry.path);
+      if (st.dev !== entry.dev || st.ino !== entry.ino) continue;
+      if (entry.directory) { if (st.isDirectory() && readdirSync(entry.path).length === 0) rmdirSync(entry.path); }
+      else if (st.isFile()) unlinkSync(entry.path);
+    } catch { /* never remove an object whose ownership cannot be proven */ }
+  }
+}
+function copyTreeNoClobber(source: string, target: string, owned: OwnedInitPath[]): void {
+  assertSafePath(source); assertSafePath(target); const sourceStat = lstatSync(source);
+  if (sourceStat.isSymbolicLink()) throw Object.assign(new Error(`unsafe Action source symlink: ${source}`), { exitCode: EXIT.INVALID });
+  if (sourceStat.isDirectory()) {
+    try { mkdirSync(target, { mode: sourceStat.mode & 0o777 }); } catch (error: any) { if (error?.code === 'EEXIST') throw Object.assign(new Error(`Action target appeared during init: ${target}`), { cause: error, exitCode: EXIT.INTEGRITY }); throw error; } recordOwned(target, owned);
+    for (const name of readdirSync(source).sort()) copyTreeNoClobber(join(source, name), join(target, name), owned);
+    return;
+  }
+  if (!sourceStat.isFile()) throw Object.assign(new Error(`unsupported Action source object: ${source}`), { exitCode: EXIT.INVALID });
+  safeWriteNoClobber(target, readFileSync(source), sourceStat.mode & 0o777); recordOwned(target, owned);
+}
 function formatMode(flags: Record<string, FlagValue>): 'human' | 'json' { const requested = textFlag(flags, 'format', 'auto'); if (requested === 'human') return 'human'; if (requested === 'json') return 'json'; return process.stdout.isTTY && !process.env.CI && !process.env.GITHUB_ACTIONS ? 'human' : 'json'; }
 function formatModeFromArgv(argv: string[]): 'human' | 'json' {
   const index = argv.findIndex((item) => item === '--format' || item.startsWith('--format='));
@@ -73,10 +188,49 @@ export function validateCliResult(value: CliResult): void {
   if (value.data !== undefined) validateData(value.data); if (value.surfaceChanges !== undefined) { if (!Array.isArray(value.surfaceChanges)) throw new Error('invalid surfaceChanges'); value.surfaceChanges.forEach((change: any, index: number) => validateSurfaceChange(change, `surfaceChanges[${index}]`)); } if (value.surfaceSummary !== undefined) validateSummary(value.surfaceSummary, 'surfaceSummary'); if (value.changesDetail !== undefined) { if (!Array.isArray(value.changesDetail)) throw new Error('invalid changesDetail'); value.changesDetail.forEach((change: any, index: number) => validateChange(change, `changesDetail[${index}]`)); }
   for (const key of ['baselineReleaseDigest', 'policyDigest', 'configDigest', 'authorityDigest', 'surfaceDigest', 'changesDigest', 'checksDigest', 'bomDigest', 'evidenceManifestDigest'] as const) if (value[key] !== undefined) optionalDigest(value[key], key); if (value.checkedAt !== undefined && value.checkedAt !== 'deterministic') throw new Error('invalid checkedAt'); for (const key of ['requiredChecks', 'completedChecks'] as const) if (value[key] !== undefined && (!Array.isArray(value[key]) || value[key].some((x: any) => typeof x !== 'string'))) throw new Error(`invalid ${key}`); if (value.limitations !== undefined && (!Array.isArray(value.limitations) || value.limitations.some((x: any, index: number) => { try { validateGap(x, `limitations[${index}]`); return false; } catch { return true; } }))) throw new Error('invalid limitations');
 }
-export function emit(value: unknown, human: string, flags: Record<string, FlagValue>, command = 'unknown'): CliResult { const normalized = resultEnvelope(value, command); validateCliResult(normalized); if (formatMode(flags) === 'json') process.stdout.write(`${JSON.stringify(normalized, null, 2)}\n`); else process.stderr.write(`${human}\n`); return normalized; }
-export function renderCliError(argv: string[], error: unknown): void { const message = error instanceof Error ? error.message : String(error); const code = typeof (error as { exitCode?: unknown })?.exitCode === 'number' ? (error as { exitCode: number }).exitCode : EXIT.INTERNAL; const normalized = resultEnvelope({ outcome: 'ERROR', exitCode: code, reasonCodes: ['cli.error'], summary: message, nextAction: 'Correct the command or input and retry.' }, argv[0] ?? 'unknown'); validateCliResult(normalized); if (formatModeFromArgv(argv) === 'json') process.stdout.write(`${JSON.stringify(normalized)}\n`); console.error(`avpax: ${message}`); }
-function uniqueRun(project: string, digest: string): string { const base = resolve(project, '.avpax/release-assurance/runs'); assertSafePath(base); mkdirSync(base, { recursive: true, mode: 0o700 }); for (let i = 0; i < 8; i++) { const p = join(base, `${new Date().toISOString().replaceAll(':', '').replaceAll('.', '')}-${digest.slice(0, 12)}-${randomBytes(4).toString('hex')}`); try { mkdirSync(p, { recursive: false, mode: 0o700 }); return p; } catch { /* retry */ } } throw Object.assign(new Error('could not allocate unique evidence run'), { exitCode: EXIT.INTERNAL }); }
-function updatePointer(project: string, name: string, output: string, result: any): void { const dir = resolve(project, '.avpax/release-assurance'); assertSafePath(dir); mkdirSync(dir, { recursive: true, mode: 0o700 }); const path = join(dir, name); const tmp = `${path}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`; const hint = pathRelative(resolve(project), resolve(output)).replaceAll('\\', '/') || '.'; writeFileSync(tmp, `${JSON.stringify({ schemaVersion: 1, output: hint, releaseDigest: result.releaseDigest ?? null, updatedAt: 'deterministic' })}\n`, { flag: 'wx', mode: 0o644 }); renameSync(tmp, path); }
+function outcomeLabel(result: CliResult): string { return result.outcome === 'SUCCESS' ? 'SUCCESS' : result.outcome ?? 'ERROR'; }
+function humanPath(value: unknown): string | null { return typeof value === 'string' && value ? value : null; }
+function humanReasonCodes(result: CliResult): string { return Array.isArray(result.reasonCodes) && result.reasonCodes.length ? result.reasonCodes.join(', ') : ''; }
+export function renderHuman(result: CliResult, detail = ''): string {
+  const lines = [`AVPax ${result.command} — ${outcomeLabel(result)} (exit ${result.exitCode})`];
+  const evidence = result.evidence?.path ? humanPath(result.evidence.path) : null;
+  const release = humanPath(result.releaseDigest); const baseline = humanPath(result.baselineDigest);
+  if (result.command === 'init') {
+    lines.push('✓ Configuration, policy, first baseline, Action, and workflow prepared');
+    lines.push('✓ Generated runs, pointers, local keys, and release evidence are covered by .gitignore');
+    if (result.coverage?.complete) lines.push('✓ Initial static discovery completed with complete coverage');
+    else lines.push(`! Initial discovery requires review (${result.coverage?.gapCount ?? 0} coverage gap(s))`);
+    if (baseline) lines.push(`✓ Accepted baseline recorded: ${baseline}`);
+    if (detail.includes('local-operator-unverified')) lines.push('! Accepted-by: local-operator-unverified (unauthenticated local assertion)');
+  } else if (result.command === 'scan') {
+    lines.push('✓ Deterministic static scan completed');
+    if (result.coverage?.complete) lines.push('✓ Discovery coverage is complete');
+    else lines.push(`! Discovery coverage is incomplete (${result.coverage?.gapCount ?? 0} gap(s)); scan remains informational`);
+  } else if (result.command === 'verify') {
+    if (release) lines.push('✓ Release inputs were scanned and evidence was written');
+    if (result.exitCode === EXIT.PASS) lines.push('✓ Baseline and policy checks passed; release gate is open');
+    else if (result.exitCode === EXIT.REVIEW) lines.push('! Release gate requires human review before deployment');
+    else if (result.exitCode === EXIT.FAIL) lines.push('✗ Release gate blocked this candidate');
+  } else if (result.command === 'diff') {
+    lines.push('✓ Baseline/candidate comparison completed');
+    lines.push('! Diff is informational; its process result remains PASS/0 even when findings are critical');
+  } else if (result.command === 'baseline') lines.push('✓ Explicit acceptance record written');
+  else if (result.command === 'keygen') lines.push('✓ Encrypted local signing key pair generated');
+  else if (result.command === 'verify-attestation') lines.push(result.exitCode === EXIT.PASS ? '✓ Offline attestation signature and evidence verified' : '✗ Offline attestation integrity verification failed');
+  else if (result.command === 'standards') lines.push('✓ Offline standards catalog loaded');
+  if (result.changes && !Array.isArray(result.changes)) lines.push(`Changes: ${result.changes.critical ?? 0} critical, ${result.changes.material ?? 0} material, ${result.changes.total ?? 0} total`);
+  if (evidence) lines.push(`Evidence: ${evidence}`);
+  if (release) lines.push(`Release SHA-256: ${release}`);
+  if (baseline) lines.push(`Baseline SHA-256: ${baseline}`);
+  const reasons = humanReasonCodes(result); if (reasons) lines.push(`Reasons: ${reasons}`);
+  lines.push(`Next: ${result.nextAction}`);
+  if (detail && !['init', 'verify', 'diff'].includes(result.command)) lines.push(`Detail: ${detail}`);
+  return lines.join('\n');
+}
+export function emit(value: unknown, human: string, flags: Record<string, FlagValue>, command = 'unknown'): CliResult { const normalized = resultEnvelope(value, command); validateCliResult(normalized); if (formatMode(flags) === 'json') process.stdout.write(`${JSON.stringify(normalized, null, 2)}\n`); else process.stderr.write(`${renderHuman(normalized, human)}\n`); return normalized; }
+export function renderCliError(argv: string[], error: unknown): void { const message = error instanceof Error ? error.message : String(error); const code = typeof (error as { exitCode?: unknown })?.exitCode === 'number' ? (error as { exitCode: number }).exitCode : EXIT.INTERNAL; const nextAction = typeof (error as { nextAction?: unknown })?.nextAction === 'string' ? (error as { nextAction: string }).nextAction : 'Correct the command or input and retry.'; const normalized = resultEnvelope({ outcome: 'ERROR', exitCode: code, reasonCodes: ['cli.error'], summary: message, nextAction }, argv[0] ?? 'unknown'); validateCliResult(normalized); if (formatModeFromArgv(argv) === 'json') { process.stdout.write(`${JSON.stringify(normalized)}\n`); console.error(`avpax: ${message}`); } else process.stderr.write(`${renderHuman(normalized, message)}\n`); }
+function uniqueRun(project: string, digest: string, onCreate?: (path: string) => void): string { const base = resolve(project, '.avpax/release-assurance/runs'); assertSafePath(base); if (!existsSync(base)) { mkdirSync(base, { recursive: false, mode: 0o700 }); onCreate?.(base); } else if (!lstatSync(base).isDirectory() || lstatSync(base).isSymbolicLink()) throw Object.assign(new Error('unsafe evidence runs directory'), { exitCode: EXIT.INVALID }); for (let i = 0; i < 8; i++) { const p = join(base, `${new Date().toISOString().replaceAll(':', '').replaceAll('.', '')}-${digest.slice(0, 12)}-${randomBytes(4).toString('hex')}`); try { mkdirSync(p, { recursive: false, mode: 0o700 }); onCreate?.(p); return p; } catch { /* retry */ } } throw Object.assign(new Error('could not allocate unique evidence run'), { exitCode: EXIT.INTERNAL }); }
+function updatePointer(project: string, name: string, output: string, result: any, noClobber = false, onCreate?: (path: string) => void): void { const dir = resolve(project, '.avpax/release-assurance'); assertSafePath(dir); if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 }); const path = join(dir, name); const hint = pathRelative(resolve(project), resolve(output)).replaceAll('\\', '/') || '.'; const value = { schemaVersion: 1, output: hint, releaseDigest: result.releaseDigest ?? null, updatedAt: 'deterministic' }; if (noClobber) { writeJsonNoClobber(path, value); onCreate?.(path); return; } const tmp = `${path}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`; writeFileSync(tmp, `${JSON.stringify(value)}\n`, { flag: 'wx', mode: 0o644 }); renameSync(tmp, path); }
 function ignoreManagedCoverageGaps(result: any): any { if (result?.coverage?.gaps) { result.coverage.gaps = result.coverage.gaps.filter((gap: any) => !['.github/actions/avpax-release-gate', '.github/workflows'].includes(gap.source)); result.coverage.complete = result.coverage.gaps.length === 0; } return result; }
 function scanProject(root: string, config: any, extraIgnored: string[] = []): any { return ignoreManagedCoverageGaps(rawScanProject(root, config, extraIgnored)); }
 function readPolicy(path?: string): Policy { const p = path ? loadJson(resolve(path)) : createPolicy(); validatePolicy(p); return p; }
@@ -95,24 +249,27 @@ export async function runCli(argv: string[]): Promise<void> {
     const policyPath = resolve(avpax, 'policy.json'); const examplePath = resolve(avpax, 'baseline.example.json'); const baselinePath = resolve(avpax, 'baseline.json');
     const actionTarget = resolve(project, '.github/actions/avpax-release-gate'); const workflow = resolve(project, '.github/workflows/avpax-release-gate.yml');
     const pointerPaths = ['latest.json', 'latest-attempt.json', 'latest-pass.json', 'latest-successful.json'].map((name) => resolve(avpax, name));
+    const gitignoreTx = prepareGitignore(project);
     for (const p of [configPath, policyPath, examplePath, baselinePath, actionTarget, workflow, ...pointerPaths]) { assertSafePath(p); if (existsSync(p)) throw Object.assign(new Error(`init target already exists; refusing overwrite: ${p}`), { exitCode: EXIT.INVALID }); }
     const configText = `version: 1\nproject: ${JSON.stringify(a.positional[1] ?? 'ai-application')}\ninclude:\n  - .\nexclude:\n  - .git\n  - node_modules\n  - .github/actions/avpax-release-gate\n  - .github/workflows\npolicy:\n  denyCriticalExpansion: true\n  denyMaterialExpansion: true\n  reviewUnknown: true\n`;
     const actionSource = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../.github/actions/avpax-release-gate');
-    const workflowText = 'name: AVPax release gate\n\non: [push, pull_request]\n\npermissions:\n  contents: read\n\njobs:\n  avpax:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n      - id: avpax\n        uses: ./.github/actions/avpax-release-gate\n        with:\n          target: .\n          baseline: .avpax/release-assurance/baseline.json\n          policy: .avpax/release-assurance/policy.json\n      - if: always()\n        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n        with:\n          name: avpax-release-evidence\n          path: release-evidence\n          if-no-files-found: warn\n';
-    const created: string[] = [];
-    const rollback = () => { for (const p of created.reverse()) { try { if (lstatSync(p).isDirectory()) rmSync(p, { recursive: true, force: true }); else unlinkSync(p); } catch { /* best effort for a failed transaction */ } } };
+    const workflowText = 'name: AVPax release gate\n\non: [push, pull_request]\n\npermissions:\n  contents: read\n\njobs:\n  avpax:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n      - id: avpax\n        uses: ./.github/actions/avpax-release-gate\n        with:\n          target: .\n          baseline: .avpax/release-assurance/baseline.json\n          policy: .avpax/release-assurance/policy.json\n          output: release-evidence\n          review-behavior: fail\n      - if: always()\n        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n        with:\n          name: avpax-release-evidence\n          path: release-evidence\n          if-no-files-found: warn\n';
+    const owned: OwnedInitPath[] = [];
+    const rollback = () => { restoreGitignore(gitignoreTx); removeOwned(owned); };
     try {
-      mkdirSync(project, { recursive: true }); mkdirSync(avpax, { recursive: true, mode: 0o700 }); mkdirSync(dirname(actionTarget), { recursive: true, mode: 0o700 }); mkdirSync(dirname(workflow), { recursive: true, mode: 0o700 });
-      writeFileSync(configPath, configText, { encoding: 'utf8', flag: 'wx', mode: 0o644 }); created.push(configPath);
-      writeJson(policyPath, createPolicy()); created.push(policyPath); writeJson(examplePath, { schemaVersion: '1', note: 'Create with avpax baseline --from <evidence> --output <file> --accept <label> --accepted-by <assertion>' }); created.push(examplePath);
-      if (existsSync(actionSource)) { cpSync(actionSource, actionTarget, { recursive: true, errorOnExist: true }); created.push(actionTarget); }
-      writeFileSync(workflow, workflowText, { encoding: 'utf8', flag: 'wx', mode: 0o644 }); created.push(workflow);
-      const config = loadYamlOrJson(configPath); validateConfig(config); const policy = createPolicy(); const initial = ignoreManagedCoverageGaps(scanProject(project, config)); const initialOut = uniqueRun(project, initial.release.releaseDigest); created.push(initialOut); const initialEvidence = makeEvidencePackage(initial, initialOut, config, policy, { verdict: initial.coverage.complete ? 'PASS' : 'REVIEW', reasonCodes: initial.coverage.complete ? ['init.baseline-created'] : ['coverage.incomplete'], exitCode: initial.coverage.complete ? EXIT.PASS : EXIT.REVIEW });
-      const baseline = baselineFromEvidence(initialEvidence.output); baseline.acceptanceLabel = 'initial-baseline-via-init'; createBaseline(baseline, baselinePath, acceptedBy); created.push(baselinePath);
+      ensureOwnedDirectory(project, owned); ensureOwnedDirectory(avpax, owned); ensureOwnedDirectory(dirname(actionTarget), owned); ensureOwnedDirectory(dirname(workflow), owned);
+      safeWriteNoClobber(configPath, configText, 0o644); recordOwned(configPath, owned);
+      writeJsonNoClobber(policyPath, createPolicy()); recordOwned(policyPath, owned); writeJsonNoClobber(examplePath, { schemaVersion: '1', note: 'Create with avpax baseline --from <evidence> --output <file> --accept <label> --accepted-by <assertion>' }); recordOwned(examplePath, owned);
+      if (existsSync(actionSource)) copyTreeNoClobber(actionSource, actionTarget, owned);
+      safeWriteNoClobber(workflow, workflowText, 0o644); recordOwned(workflow, owned);
+      applyGitignore(gitignoreTx);
+      const config = loadYamlOrJson(configPath); validateConfig(config); const policy = createPolicy(); const initial = ignoreManagedCoverageGaps(scanProject(project, config)); const initialOut = uniqueRun(project, initial.release.releaseDigest, (path) => recordOwned(path, owned)); const initialEvidence = makeEvidencePackage(initial, initialOut, config, policy, { verdict: initial.coverage.complete ? 'PASS' : 'REVIEW', reasonCodes: initial.coverage.complete ? ['init.baseline-created'] : ['coverage.incomplete'] }, undefined, undefined, { noClobber: true, onCreate: (path: string) => recordOwned(path, owned) });
+      const baseline = baselineFromEvidence(initialEvidence.output); baseline.acceptanceLabel = 'initial-baseline-via-init'; createBaseline(baseline, baselinePath, acceptedBy, null, true); recordOwned(baselinePath, owned);
       const digest = createHash('sha256').update(readFileSync(baselinePath)).digest('hex'); const evidenceInfo = { runId: initialEvidence.output.split('/').pop(), path: initialEvidence.output, manifestDigest: loadJson(join(initialEvidence.output, 'evidence-manifest.json')).manifestDigest, attestationPath: null };
-      created.push(...pointerPaths); updatePointer(project, 'latest.json', initialEvidence.output, initial.release); updatePointer(project, 'latest-attempt.json', initialEvidence.output, initial.release);
-      if (initial.coverage.complete) { updatePointer(project, 'latest-pass.json', initialEvidence.output, initial.release); updatePointer(project, 'latest-successful.json', initialEvidence.output, initial.release); }
+      updatePointer(project, 'latest.json', initialEvidence.output, initial.release, true, (path) => recordOwned(path, owned)); updatePointer(project, 'latest-attempt.json', initialEvidence.output, initial.release, true, (path) => recordOwned(path, owned));
+      if (initial.coverage.complete) { updatePointer(project, 'latest-pass.json', initialEvidence.output, initial.release, true, (path) => recordOwned(path, owned)); updatePointer(project, 'latest-successful.json', initialEvidence.output, initial.release, true, (path) => recordOwned(path, owned)); }
       const result = emit({ command: 'init', outcome: initial.coverage.complete ? 'PASS' : 'REVIEW', exitCode: initial.coverage.complete ? EXIT.PASS : EXIT.REVIEW, reasonCodes: initial.coverage.complete ? ['init.baseline-created'] : ['coverage.incomplete'], summary: `Initialized AVPax in ${project}`, project, releaseDigest: initial.release.releaseDigest, baselineDigest: digest, coverage: { complete: initial.coverage.complete, gapCount: initial.coverage.gaps.length }, changes: { critical: 0, material: 0, total: 0 }, evidence: evidenceInfo }, `Initialized AVPax in ${project}; baseline accepted by ${acceptedBy}`, a.flags, command);
+      finalizeGitignore(gitignoreTx);
       if (result.exitCode !== EXIT.PASS) throw Object.assign(new Error('initial scan is incomplete; review evidence before release'), { exitCode: result.exitCode, cliResultEmitted: true });
       return;
     } catch (error) { if (!(error as any)?.cliResultEmitted) rollback(); throw error; }

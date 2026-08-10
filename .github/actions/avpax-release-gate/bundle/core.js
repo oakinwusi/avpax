@@ -1,5 +1,5 @@
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, writeFileSync, chmodSync, renameSync, unlinkSync, realpathSync } from 'node:fs';
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, verify } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, writeFileSync, chmodSync, renameSync, unlinkSync, linkSync, realpathSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep, isAbsolute } from 'node:path';
 export const EXIT = { PASS: 0, REVIEW: 10, FAIL: 20, INVALID: 30, INTEGRITY: 40, INCOMPLETE: 50, INTERNAL: 70 };
 const HASH = (value) => createHash('sha256').update(value).digest('hex');
@@ -246,6 +246,32 @@ catch (e) {
     throw e;
 } }
 export function writeJson(path, value) { safeWrite(path, `${canonicalJson(value)}\n`); }
+/** Publish a file without replacement semantics. The final hard-link operation is atomic and fails with EEXIST if a target appeared after preflight. */
+export function safeWriteNoClobber(path, text, mode = 0o644) {
+    assertSafePath(path);
+    const absolute = resolve(path);
+    const parent = dirname(absolute);
+    ensureDir(parent);
+    const tmp = `${absolute}.avpax-create-${process.pid}-${randomBytes(8).toString('hex')}`;
+    try {
+        writeFileSync(tmp, text, { encoding: 'utf8', mode, flag: 'wx' });
+        chmodSync(tmp, mode);
+        linkSync(tmp, absolute);
+    }
+    catch (error) {
+        if (error?.code === 'EEXIST')
+            throw Object.assign(new Error(`managed target appeared during atomic publication: ${absolute}`), { cause: error, exitCode: EXIT.INTEGRITY });
+        throw error;
+    }
+    finally {
+        try {
+            if (existsSync(tmp))
+                unlinkSync(tmp);
+        }
+        catch { /* best effort cleanup; target publication is already atomic */ }
+    }
+}
+export function writeJsonNoClobber(path, value, mode = 0o644) { safeWriteNoClobber(path, `${canonicalJson(value)}\n`, mode); }
 const ignored = new Set(['.git', 'node_modules', 'dist', 'coverage', '.avpax']);
 function safeRel(path) { const norm = path.split(sep).join('/'); if (!norm || norm === '.' || isAbsolute(norm) || norm.split('/').includes('..'))
     throw new Error(`unsafe path ${path}`); return norm; }
@@ -692,63 +718,98 @@ export function validateBaselineCompatibility(b, currentPolicy, currentConfig) {
     schemaError('baseline policy is stale', EXIT.REVIEW); if (currentConfig && b.configDigest !== baselineConfigDigest(currentConfig))
     schemaError('baseline config is stale', EXIT.REVIEW); }
 function manifestDigest(manifest) { const normalized = { ...manifest, manifestDigest: '', files: manifest.files.map((x) => x.path === 'decision.json' ? { ...x, sha256: '', size: 0 } : x) }; return HASH(bytes(normalized)); }
-function manifestFor(out, releaseDigest) { const files = []; const collect = (dir) => { for (const ent of readdirSync(dir, { withFileTypes: true })) {
+function manifestFor(out, releaseDigest, placeholderDecision = false) { const files = []; let sawDecision = false; const collect = (dir) => { for (const ent of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, ent.name);
     if (ent.isDirectory())
         collect(p);
-    else if (ent.name !== 'evidence-manifest.json' && ent.name !== 'attestation.dsse.json')
-        files.push({ path: relative(out, p).split(sep).join('/'), sha256: HASH(readFileSync(p)), size: statSync(p).size, mediaType: 'application/json', schemaId: `avpax://schema/${ent.name.replace('.json', '')}.v1`, role: p.includes('/inputs/') ? 'input' : p.includes('/catalogs/') ? 'catalog' : 'evidence' });
-} }; collect(out); files.sort((a, b) => Buffer.from(a.path).compare(Buffer.from(b.path))); const m = { schemaVersion: '1', algorithm: 'sha256', excludes: ['evidence-manifest.json', 'attestation.dsse.json'], releaseDigest, files, manifestDigest: '' }; m.manifestDigest = manifestDigest(m); return m; }
-export function makeEvidencePackage(result, out, config, policy, decision, baseline, diff) {
+    else if (ent.name !== 'evidence-manifest.json' && ent.name !== 'attestation.dsse.json') {
+        const path = relative(out, p).split(sep).join('/');
+        if (path === 'decision.json') {
+            sawDecision = true;
+            files.push(placeholderDecision ? { path, sha256: '', size: 0, mediaType: 'application/json', schemaId: 'avpax://schema/decision.v1', role: 'evidence' } : { path, sha256: HASH(readFileSync(p)), size: statSync(p).size, mediaType: 'application/json', schemaId: 'avpax://schema/decision.v1', role: 'evidence' });
+        }
+        else
+            files.push({ path, sha256: HASH(readFileSync(p)), size: statSync(p).size, mediaType: 'application/json', schemaId: `avpax://schema/${ent.name.replace('.json', '')}.v1`, role: p.includes('/inputs/') ? 'input' : p.includes('/catalogs/') ? 'catalog' : 'evidence' });
+    }
+} }; collect(out); if (!sawDecision && placeholderDecision)
+    files.push({ path: 'decision.json', sha256: '', size: 0, mediaType: 'application/json', schemaId: 'avpax://schema/decision.v1', role: 'evidence' }); files.sort((a, b) => Buffer.from(a.path).compare(Buffer.from(b.path))); const m = { schemaVersion: '1', algorithm: 'sha256', excludes: ['evidence-manifest.json', 'attestation.dsse.json'], releaseDigest, files, manifestDigest: '' }; m.manifestDigest = manifestDigest(m); return m; }
+export function makeEvidencePackage(result, out, config, policy, decision, baseline, diff, options = {}) {
     validateConfig(config);
     validatePolicy(policy);
     assertSafePath(out);
     if (existsSync(out) && (!lstatSync(out).isDirectory() || readdirSync(out).length > 0))
         throw Object.assign(new Error('evidence output already exists; refusing overwrite'), { exitCode: EXIT.INVALID });
-    ensureDir(out);
-    ensureDir(join(out, 'inputs'));
-    ensureDir(join(out, 'catalogs'));
-    ensureDir(join(out, 'evidence'));
+    const noClobber = options.noClobber === true;
+    const put = (path, value) => { if (noClobber) {
+        writeJsonNoClobber(path, value);
+        options.onCreate?.(path);
+    }
+    else
+        writeJson(path, value); };
+    if (!noClobber)
+        ensureDir(out);
+    else if (!existsSync(out))
+        throw Object.assign(new Error('evidence output was lost during initialization'), { exitCode: EXIT.INTEGRITY });
+    if (!lstatSync(out).isDirectory() || lstatSync(out).isSymbolicLink())
+        throw Object.assign(new Error('evidence output is unsafe'), { exitCode: EXIT.INVALID });
+    for (const child of ['inputs', 'catalogs', 'evidence']) {
+        const childPath = join(out, child);
+        if (noClobber) {
+            try {
+                mkdirSync(childPath, { mode: 0o700 });
+            }
+            catch (error) {
+                if (error?.code === 'EEXIST')
+                    throw Object.assign(new Error(`evidence target appeared during initialization: ${childPath}`), { cause: error, exitCode: EXIT.INTEGRITY });
+                throw error;
+            }
+            options.onCreate?.(childPath);
+        }
+        else
+            ensureDir(childPath);
+    }
     const cats = catalogDocuments();
     const changes = diff ?? diffAuthorities([], result.authorities);
-    writeJson(join(out, 'release-index.json'), result.release);
-    writeJson(join(out, 'surface.json'), { schemaVersion: '1', surfaces: result.surfaces });
-    writeJson(join(out, 'authority.json'), authorityDoc(result.authorities));
-    writeJson(join(out, 'coverage.json'), result.coverage);
-    writeJson(join(out, 'changes.json'), changes);
-    writeJson(join(out, 'checks.json'), { schemaVersion: '1', checks: [{ id: 'static-discovery', status: result.coverage.complete ? 'PASS' : 'REVIEW' }, { id: 'authority-manifest-integrity', status: 'PASS' }, { id: 'release-index-integrity', status: 'PASS' }] });
-    writeJson(join(out, 'ai-bom.cdx.json'), bom(result));
-    writeJson(join(out, 'inputs/config.json'), redactEvidenceValue(config));
-    writeJson(join(out, 'inputs/policy.json'), policy);
+    put(join(out, 'release-index.json'), result.release);
+    put(join(out, 'surface.json'), { schemaVersion: '1', surfaces: result.surfaces });
+    put(join(out, 'authority.json'), authorityDoc(result.authorities));
+    put(join(out, 'coverage.json'), result.coverage);
+    put(join(out, 'changes.json'), changes);
+    put(join(out, 'checks.json'), { schemaVersion: '1', checks: [{ id: 'static-discovery', status: result.coverage.complete ? 'PASS' : 'REVIEW' }, { id: 'authority-manifest-integrity', status: 'PASS' }, { id: 'release-index-integrity', status: 'PASS' }] });
+    put(join(out, 'ai-bom.cdx.json'), bom(result));
+    put(join(out, 'inputs/config.json'), redactEvidenceValue(config));
+    put(join(out, 'inputs/policy.json'), policy);
     if (baseline)
-        writeJson(join(out, 'inputs/baseline.json'), baseline);
-    writeJson(join(out, 'catalogs/authority.json'), cats.authority);
-    writeJson(join(out, 'catalogs/detectors.json'), cats.detectors);
-    writeJson(join(out, 'catalogs/standards.json'), cats.standards);
+        put(join(out, 'inputs/baseline.json'), baseline);
+    put(join(out, 'catalogs/authority.json'), cats.authority);
+    put(join(out, 'catalogs/detectors.json'), cats.detectors);
+    put(join(out, 'catalogs/standards.json'), cats.standards);
     const items = [];
     for (const s of result.surfaces) {
         const item = { id: s.id, kind: s.kind, source: s.source, sha256: s.evidence.sha256 };
         items.push(item);
-        writeJson(join(out, 'evidence', `${s.id}.json`), s);
+        put(join(out, 'evidence', `${s.id}.json`), s);
     }
-    writeJson(join(out, 'evidence.json'), { schemaVersion: '1', items });
+    put(join(out, 'evidence.json'), { schemaVersion: '1', items });
     const configDigest = HASH(readFileSync(join(out, 'inputs/config.json')));
     const policyDigest = HASH(readFileSync(join(out, 'inputs/policy.json')));
     const baselineDigest = baseline ? HASH(readFileSync(join(out, 'inputs/baseline.json'))) : null;
     const artifactDigest = (name) => HASH(readFileSync(join(out, name)));
     const finalDecision = { schemaVersion: '1', verdict: decision?.verdict ?? 'REVIEW', reasonCodes: decision?.reasonCodes ?? ['baseline.missing'], exitCode: decision?.exitCode ?? EXIT.REVIEW, baselineReleaseDigest: decision?.baselineReleaseDigest ?? baseline?.releaseDigest ?? null, checkedAt: 'deterministic', coverage: decision?.coverage ?? (result.coverage.complete ? 'complete' : 'incomplete'), releaseDigest: result.release.releaseDigest, policyDigest, configDigest, baselineDigest, authorityDigest: artifactDigest('authority.json'), surfaceDigest: artifactDigest('surface.json'), changesDigest: artifactDigest('changes.json'), checksDigest: artifactDigest('checks.json'), bomDigest: artifactDigest('ai-bom.cdx.json'), catalogDigests: cats.digests, evidenceManifestDigest: null, requiredChecks: ['static-discovery', 'authority-manifest-integrity', 'release-index-integrity'], completedChecks: result.coverage.complete ? ['static-discovery', 'authority-manifest-integrity', 'release-index-integrity'] : ['authority-manifest-integrity', 'release-index-integrity'], limitations: result.coverage.gaps };
-    writeJson(join(out, 'decision.json'), finalDecision);
-    const firstManifest = manifestFor(out, result.release.releaseDigest);
+    const firstManifest = manifestFor(out, result.release.releaseDigest, true);
     finalDecision.evidenceManifestDigest = firstManifest.manifestDigest;
-    writeJson(join(out, 'decision.json'), finalDecision);
+    put(join(out, 'decision.json'), finalDecision);
     const finalManifest = manifestFor(out, result.release.releaseDigest);
-    writeJson(join(out, 'evidence-manifest.json'), finalManifest);
+    put(join(out, 'evidence-manifest.json'), finalManifest);
     return { output: out };
 }
 export function baselineFromEvidence(path) { const dir = statSync(path).isDirectory() ? path : dirname(path); verifyEvidenceManifest(dir); const authority = loadJson(join(dir, 'authority.json')); const surface = loadJson(join(dir, 'surface.json')); const release = loadJson(join(dir, 'release-index.json')); const manifest = loadJson(join(dir, 'evidence-manifest.json')); const policy = loadJson(join(dir, 'inputs/policy.json')); const config = loadJson(join(dir, 'inputs/config.json')); const cats = catalogDocuments(); validatePolicy(policy); validateConfig(config); authority.authorities.forEach(validateAuthority); surface.surfaces.forEach(validateSurface); if (canonicalJson(authorityDoc(authority.authorities)) !== canonicalJson(authority))
     schemaError('authority manifest does not match artifact', EXIT.INTEGRITY); if (canonicalJson(surfaceDoc(surface.surfaces)) !== canonicalJson(surface))
     schemaError('surface manifest does not match artifact', EXIT.INTEGRITY); return { schemaVersion: '1', releaseDigest: release.releaseDigest, authorities: authority.authorities, surfaces: surface.surfaces, authorityManifestDigest: authorityDigest(authority.authorities), surfaceManifestDigest: surfaceDigest(surface.surfaces), evidenceManifestDigest: manifest.manifestDigest, policyVersion: policy.version, authorityTaxonomyVersion: AUTH_TAXONOMY, canonicalization: CANONICALIZATION, acceptedBy: 'local-user', acceptanceLabel: 'accepted', configDigest: baselineConfigDigest(config), policyDigest: HASH(readFileSync(join(dir, 'inputs/policy.json'))), catalogDigests: cats.digests, detectorVersion: 'literal-authority-v2', toolBuildDigest: TOOL.buildDigest }; }
-export function createBaseline(evidence, path, acceptedBy, supersedesBaselineDigest = null) { const b = { ...evidence, acceptedBy, acceptedAt: 'deterministic', supersedesBaselineDigest }; validateBaseline(b); writeJson(path, b); }
+export function createBaseline(evidence, path, acceptedBy, supersedesBaselineDigest = null, noClobber = false) { const b = { ...evidence, acceptedBy, acceptedAt: 'deterministic', supersedesBaselineDigest }; validateBaseline(b); if (noClobber)
+    writeJsonNoClobber(path, b);
+else
+    writeJson(path, b); }
 export function verifyEvidenceManifest(dir, strictClaims = false) {
     dir = resolve(dir);
     assertSafePath(dir);
@@ -877,7 +938,8 @@ export function verifyAttestationFile(file, publicPath, evidenceDir, subjectPath
             return { valid: false, reason: 'decision semantics do not match evidence' };
         if (subjectPath) {
             assertSafePath(subjectPath);
-            if (buildReleaseIndex(subjectPath, ['.github/actions/avpax-release-gate']).releaseDigest !== releaseDigest)
+            validateConfig(config);
+            if (scanProject(subjectPath, config).release.releaseDigest !== releaseDigest)
                 return { valid: false, reason: 'subject release does not match attestation' };
         }
         return { valid: true, releaseDigest };

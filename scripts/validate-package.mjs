@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-const forbidden = /(?:private|secret|\.pem$|\.key$|\.tgz$|node_modules|predecessor|sunset|\.avpax|latest(?:-successful|-attempt)?\.json|stale|cache|tmp)/i;
-for (const required of ['dist/src/bin.js', '.github/actions/avpax-release-gate/action.yml', '.github/actions/avpax-release-gate/bundle/cli.js', '.github/actions/avpax-release-gate/bundle/core.js', 'README.md']) if (!existsSync(required)) throw new Error(`required package file missing: ${required}`);
+const forbidden = /(?:private|secret|\.pem$|\.key$|\.tgz$|node_modules|predecessor|sunset|\.avpax|latest(?:-successful|-attempt)?\.json|stale|cache|tmp|\.github\/workflows)/i;
+for (const required of ['dist/src/bin.js', '.github/actions/avpax-release-gate/action.yml', '.github/actions/avpax-release-gate/bundle/cli.js', '.github/actions/avpax-release-gate/bundle/core.js', 'README.md', 'docs/PUBLISHING.md', 'docs/integrations/ai-coding-agents.md']) if (!existsSync(required)) throw new Error(`required package file missing: ${required}`);
 const raw = execFileSync('npm', ['pack', '--dry-run', '--ignore-scripts', '--json'], { encoding: 'utf8' });
 const report = JSON.parse(raw)[0];
 const files = report.files.map((x) => x.path);

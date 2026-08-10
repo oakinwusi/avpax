@@ -1,17 +1,17 @@
 node_modules/
 dist/
 *.tgz
-.avpax/*
-!.avpax/release-assurance/runs/
-.avpax/release-assurance/runs/*
-!.avpax/release-assurance/baseline.json
-!.avpax/release-assurance/invoice-agent-v1-baseline.json
 *.tmp-*
 .npm-cache/
-!.avpax/release-assurance/
-!.avpax/release-assurance/baseline.json
-!.avpax/release-assurance/invoice-agent-v1-baseline.json
 coverage/
+
+# >>> AVPax generated state v1 (managed by avpax init) >>>
+.avpax/release-assurance/runs/
+.avpax/release-assurance/latest.json
+.avpax/release-assurance/latest-attempt.json
+.avpax/release-assurance/latest-pass.json
+.avpax/release-assurance/latest-successful.json
+.avpax/keys/
+.avpax/release-assurance/keys/
 release-evidence/
-**/.avpax/release-assurance/latest*.json
-**/.avpax/release-assurance/runs/
+# <<< AVPax generated state v1 <<<

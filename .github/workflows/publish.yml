@@ -1,0 +1,38 @@
+name: Publish AVPax to npm
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the selected release tag
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.ref }}
+      - name: Set up Node 24 for npm Trusted Publishing
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Build and test the tagged source
+        run: |
+          npm run build
+          npm test
+          npm run package:validate
+          npm pack --dry-run --ignore-scripts
+      - name: Validate tag, package metadata, npm CLI, and registry state
+        run: node scripts/validate-publish.mjs
+      - name: Publish through npm Trusted Publishing
+        run: npm publish --access public

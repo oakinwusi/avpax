@@ -1,0 +1,15 @@
+{
+  "$id": "https://avpax.dev/schemas/cli-result.v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schemaVersion", "command", "outcome", "exitCode", "reasonCodes", "summary"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "command": {"type": "string"},
+    "outcome": {"enum": ["SUCCESS", "PASS", "REVIEW", "FAIL", "ERROR"]},
+    "exitCode": {"type": "integer", "enum": [0, 10, 20, 30, 40, 50, 70]},
+    "reasonCodes": {"type": "array", "items": {"type": "string"}},
+    "summary": {"type": "string"}
+  }
+}

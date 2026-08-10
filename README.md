@@ -32,10 +32,13 @@ by NIST, OWASP, CycloneDX, in-toto, DSSE, or SLSA.
 ```sh
 npm ci
 npm run build
-node dist/src/bin.js scan fixtures/invoice-agent/v1 --output /tmp/avpax-v1
-node dist/src/bin.js baseline --from /tmp/avpax-v1 --output /tmp/avpax-baseline.json --accept invoice-v1 --accepted-by local-review
-node dist/src/bin.js verify fixtures/invoice-agent/v2 --baseline /tmp/avpax-baseline.json --output /tmp/avpax-v2
+node dist/src/bin.js init . --accepted-by local-review
+node dist/src/bin.js verify .
 ```
+
+The future public package is intended to support the same flow as
+`npx avpax init` and `npx avpax verify`; publication is intentionally separate
+from this repository's development workflow.
 
 Baseline acceptance is explicit and auditable: both `--accept <label>` and
 `--accepted-by <assertion>` are required. Extra positionals and unknown flags
@@ -54,6 +57,11 @@ For a local signing key, use `avpax keygen --output .avpax/keys
 --passphrase '<local secret>'`. See `docs/PHASE_2_IMPLEMENTATION.md` for
 implementation boundaries and known risks. Final acceptance evidence is
 recorded in `QA_REPORT.md`.
+
+AVPax does not claim complete application mapping, universal dependency
+discovery, generated or executed tests, an HTML report, certification, or an
+official IDE/agent partnership. Unsupported or dynamic behavior is reported as
+unknown and cannot become a verified claim.
 
 ## GitHub Action integration
 

@@ -2,7 +2,15 @@ node_modules/
 dist/
 *.tgz
 .avpax/*
+!.avpax/release-assurance/runs/
+.avpax/release-assurance/runs/*
+!.avpax/release-assurance/baseline.json
+!.avpax/release-assurance/invoice-agent-v1-baseline.json
+*.tmp-*
+.npm-cache/
 !.avpax/release-assurance/
 !.avpax/release-assurance/baseline.json
 !.avpax/release-assurance/invoice-agent-v1-baseline.json
 coverage/
+**/.avpax/release-assurance/latest*.json
+**/.avpax/release-assurance/runs/

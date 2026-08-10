@@ -1,5 +1,9 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
-import { runCli } from './bundle/cli.js';
+
+// Clean checkouts use the built core; copied Actions fall back to the
+// dependency-free committed bundle. Both paths expose the same CLI contract.
+const coreUrl = new URL('../../../dist/packages/release-core/src/cli.js', import.meta.url);
+const { runCli } = await import(existsSync(coreUrl) ? coreUrl.href : './bundle/cli.js');
 
 const input = (name, fallback = '') => { const key = name.toUpperCase(); return process.env[`INPUT_${key}`] ?? process.env[`INPUT_${key.replace(/-/g, '_')}`] ?? fallback; };
 const output = input('output', 'release-evidence');

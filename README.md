@@ -5,9 +5,10 @@
 [![CI](https://github.com/oakinwusi/avpax/actions/workflows/ci.yml/badge.svg)](https://github.com/oakinwusi/avpax/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/oakinwusi/avpax)](LICENSE)
 
-**npm status:** the public `avpax` package is not published yet. The commands
-below describe the intended public UX; use the source-build fallback until the
-initial npm publication is deliberately enabled.
+**npm availability:** use the registry UX only after `npm view avpax version`
+returns a version. Until that check succeeds, use the source-build or local
+packed-artifact fallback below; this notice does not assume or announce a
+publication that has not been verified.
 
 ## What AVPax does
 
@@ -29,7 +30,7 @@ behavior remains unknown and cannot become a verified claim. AVPax does not
 claim certification by NIST, OWASP, CycloneDX, in-toto, DSSE, or SLSA, and it
 has no official IDE or agent partnership.
 
-## Public UX (after npm publication)
+## Public UX
 
 ```sh
 npx avpax init

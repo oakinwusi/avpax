@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { generateKeyPair, loadJson, scanProject, signEvidence, validateBaseline, verifyAttestationFile, verifyEvidenceManifest } from '../dist/packages/release-core/src/index.js';
+import { generateKeyPair, loadJson, scanProject, signEvidence, validateBaseline, validateConfig, verifyAttestationFile, verifyEvidenceManifest } from '../dist/packages/release-core/src/index.js';
 import { assertExactCanonicalSubject } from '../scripts/release-candidate-lib.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -41,14 +41,14 @@ function assertAcceptedPackageBaseline() {
   const baselineFiles = readdirSync(join(root, '.avpax/release-check')).filter((name) => name === 'baseline.json');
   assert.deepEqual(baselineFiles, ['baseline.json']);
   const bytes = readFileSync(baselinePath);
-  assert.equal(createHash('sha256').update(bytes).digest('hex'), '09127d14756a2fc1d95af95f742bce69c1b3d3746b9d750ec2ebccac348784f9');
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), 'd5e43a716eea6a80db6530ea63b4c3a17cbab0055370a7e7f083e02d2b23dc65');
   const baseline = JSON.parse(bytes);
   validateBaseline(baseline);
-  assert.equal(baseline.releaseDigest, 'd7af75786aa7fe80f61b1029d45da0f22d092bb9832b7b2d2276c5591c539dde');
+  assert.equal(baseline.releaseDigest, 'ef2fe8d4177e492d06ed95405c4f91fb816f04408c481f48caa801dc002a4f3b');
   assert.equal(baseline.acceptedBy, 'oakinwusi');
-  assert.equal(baseline.acceptanceLabel, 'avpax-0.1.0-package');
+  assert.equal(baseline.acceptanceLabel, 'oakinwusi-avpax-0.1.0-package');
   assert.equal(baseline.acceptedAt, 'deterministic');
-  assert.equal(baseline.supersedesBaselineDigest, null);
+  assert.equal(baseline.supersedesBaselineDigest, '09127d14756a2fc1d95af95f742bce69c1b3d3746b9d750ec2ebccac348784f9');
   assert.equal(baseline.authorities.length, 4);
   assert.deepEqual(baseline.surfaces, []);
   return baseline;
@@ -62,7 +62,7 @@ test('release candidate scans the exact packed subject and remains unaccepted', 
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const review = JSON.parse(readFileSync(join(dir, 'candidate', 'review.json'), 'utf8'));
     assert.equal(review.kind, 'npm-package-review');
-    assert.equal(review.packageName, 'avpax');
+    assert.equal(review.packageName, '@oakinwusi/avpax');
     assert.equal(review.detectorVersion, 'node-runtime-contract-v1');
     assert.deepEqual(review.surfaces, []);
     assert.deepEqual(review.authorities.map((x) => x.action), ['file.read', 'file.write', 'crypto.key.generate', 'crypto.sign']);
@@ -77,6 +77,23 @@ test('release candidate scans the exact packed subject and remains unaccepted', 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('release contract accepts only the scoped npm identity while preserving the avpax binary', () => {
+  const config = loadJson(join(root, 'release/avpax-package.release.json'));
+  assert.equal(config.subject.packageName, '@oakinwusi/avpax');
+  assert.doesNotThrow(() => validateConfig(config));
+  assert.throws(() => validateConfig({ ...config, subject: { ...config.subject, packageName: 'avpax' } }), /invalid npm package subject configuration/);
+  const manifest = loadJson(join(root, 'package.json'));
+  assert.equal(manifest.name, '@oakinwusi/avpax');
+  assert.deepEqual(manifest.bin, { avpax: 'dist/src/bin.js' });
+});
+
+test('release-subject schema accepts only the scoped npm tarball filename', () => {
+  const schema = loadJson(join(root, 'spec/schemas/release-subject.v1.schema.json'));
+  const tarballPattern = new RegExp(schema.properties.tarball.pattern);
+  assert.equal(tarballPattern.test('oakinwusi-avpax-0.1.0.tgz'), true);
+  assert.equal(tarballPattern.test('avpax-0.1.0.tgz'), false);
 });
 
 test('canonical release subject rejects extra, missing, and byte-changed files', () => {
@@ -231,7 +248,7 @@ test('runtime graph roots come only from manifests and every shipped executable 
     const actionText = readFileSync(join(base, '.github/actions/avpax-release-check/action.yml'), 'utf8');
     const binPath = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.avpax;
     const actionMain = actionText.match(/^\s*main:\s*([^\s#]+)\s*$/m)?.[1];
-    assert.equal(manifest.name, 'avpax');
+    assert.equal(manifest.name, '@oakinwusi/avpax');
     assert.deepEqual(Object.keys(typeof manifest.bin === 'string' ? { avpax: manifest.bin } : manifest.bin), ['avpax']);
     assert.equal(binPath, 'dist/src/bin.js');
     assert.equal(actionMain, 'index.js');
@@ -265,7 +282,7 @@ test('release subject runtime contract reviews dynamic and external imports with
   const dir = mkdtempSync(join(tmpdir(), 'avpax-runtime-contract-test-'));
   try {
     mkdirSync(join(dir, 'dist'), { recursive: true });
-    const config = { version: 1, subject: { kind: 'npm-package', packageName: 'avpax', discoveryMode: 'node-runtime-contract-v1', runtimeRoots: ['dist'] }, authorities: [
+    const config = { version: 1, subject: { kind: 'npm-package', packageName: '@oakinwusi/avpax', discoveryMode: 'node-runtime-contract-v1', runtimeRoots: ['dist'] }, authorities: [
       { action: 'file.read' }, { action: 'file.write' }, { action: 'crypto.key.generate' }, { action: 'crypto.sign' },
     ] };
     writeFileSync(join(dir, 'dist', 'dynamic.js'), "import pkg from 'unexpected-runtime';\nimport './missing.js';\nexport const value = import('unexpected-runtime');\n");
@@ -352,7 +369,7 @@ test('Acorn parse failures cannot recover to complete coverage', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avpax-parser-error-test-'));
   try {
     mkdirSync(join(dir, 'dist'), { recursive: true });
-    const config = { version: 1, subject: { kind: 'npm-package', packageName: 'avpax', discoveryMode: 'node-runtime-contract-v1', runtimeRoots: ['dist'] }, authorities: [
+    const config = { version: 1, subject: { kind: 'npm-package', packageName: '@oakinwusi/avpax', discoveryMode: 'node-runtime-contract-v1', runtimeRoots: ['dist'] }, authorities: [
       { action: 'file.read' }, { action: 'file.write' }, { action: 'crypto.key.generate' }, { action: 'crypto.sign' },
     ] };
     writeFileSync(join(dir, 'dist', 'broken.js'), 'export const = ;\n');

@@ -27,7 +27,7 @@ function inventory(root) {
 const sameEntries = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
 export function assertExactCanonicalSubject(root, metadata, packedFiles = null) {
-  if (!metadata || metadata.kind !== 'npm-package' || metadata.packageName !== 'avpax') throw new Error('invalid release subject metadata');
+  if (!metadata || metadata.kind !== 'npm-package' || metadata.packageName !== '@oakinwusi/avpax') throw new Error('invalid release subject metadata');
   const actual = inventory(root);
   const members = [...metadata.members].sort();
   if (new Set(members).size !== members.length || !sameEntries(actual.map((entry) => entry.path), members)) {

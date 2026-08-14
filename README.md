@@ -5,7 +5,7 @@
 [![CI](https://github.com/oakinwusi/avpax/actions/workflows/ci.yml/badge.svg)](https://github.com/oakinwusi/avpax/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/oakinwusi/avpax)](LICENSE)
 
-**npm availability:** use the registry UX only after `npm view avpax version`
+**npm availability:** use the registry UX only after `npm view @oakinwusi/avpax version`
 returns a version. Until that check succeeds, use the source-build or local
 packed-artifact fallback below; this notice does not assume or announce a
 publication that has not been verified.
@@ -33,8 +33,8 @@ has no official IDE or agent partnership.
 ## Public UX
 
 ```sh
-npx avpax init
-npx avpax verify
+npx @oakinwusi/avpax init
+npx @oakinwusi/avpax verify
 ```
 
 Both commands default to the current directory. `avpax verify .` is equivalent
@@ -56,7 +56,7 @@ The packed artifact can also be installed into an unrelated local project with
 service or hosted registry is required by the core engine.
 
 For the complete offline onboarding rehearsal, run
-`npm run rehearse:onboarding -- /absolute/path/to/avpax-0.1.0.tgz` after a
+`npm run rehearse:onboarding -- /absolute/path/to/oakinwusi-avpax-0.1.0.tgz` after a
 local build. The rehearsal uses a temporary unrelated project and a
 test-only acceptance identity; it never changes this checkout.
 

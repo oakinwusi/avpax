@@ -1,5 +1,5 @@
 {
-  "name": "avpax",
+  "name": "@oakinwusi/avpax",
   "version": "0.1.0",
   "description": "Deterministic AI release checks for AI-generated applications",
   "type": "module",

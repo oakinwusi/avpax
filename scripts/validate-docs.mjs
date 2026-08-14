@@ -36,7 +36,7 @@ for (const file of textFiles) {
   assertClaimsBounded(value, rel);
 }
 const docs = required.map((file) => readFileSync(join(root, file), 'utf8')).join('\n');
-for (const needle of ['npm view avpax version', '--accepted-by', 'baseline', '10', '20', '40']) if (!docs.includes(needle)) throw new Error(`documentation contract missing: ${needle}`);
+for (const needle of ['npm view @oakinwusi/avpax version', '--accepted-by', 'baseline', '10', '20', '40']) if (!docs.includes(needle)) throw new Error(`documentation contract missing: ${needle}`);
 const readme = readFileSync(join(root, 'README.md'), 'utf8');
 for (const limitation of ['does not', 'guarantee safety', 'comprehensive', 'certif']) if (!readme.toLowerCase().includes(limitation.toLowerCase())) throw new Error(`README limitation missing: ${limitation}`);
 const packageJson = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));

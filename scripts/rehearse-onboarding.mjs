@@ -21,14 +21,15 @@ async function main() {
   const temp = mkdtempSync(join(tmpdir(), 'avpax-onboarding-'));
   const actionOutputDir = mkdtempSync(join(tmpdir(), 'avpax-action-output-'));
   const keep = process.env.AVPAX_KEEP_REHEARSAL === '1';
-  const cli = join(temp, 'node_modules', 'avpax', 'dist', 'src', 'bin.js');
+  const packageRoot = join(temp, 'node_modules', '@oakinwusi', 'avpax');
+  const cli = join(packageRoot, 'dist', 'src', 'bin.js');
   try {
     writeFileSync(join(temp, 'package.json'), JSON.stringify({ name: 'avpax-onboarding-consumer', version: '1.0.0', provider: 'openai', model: 'gpt-5.6', tools: ['invoice.read'] }, null, 2) + '\n');
     const npmEnv = { ...process.env, npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true', npm_config_cache: join(temp, 'npm-cache') };
     const install = spawnSync('npm', ['install', '--ignore-scripts', '--no-save', '--no-package-lock', '--offline', tarball], { cwd: temp, encoding: 'utf8', env: npmEnv });
     if (install.status !== 0) throw new Error(`offline local tarball install failed: ${install.stderr || install.stdout}`);
     if (!existsSync(cli)) throw new Error('packed CLI was not installed');
-    const production = await import(pathToFileURL(join(temp, 'node_modules/avpax/dist/packages/release-core/src/cli.js')).href);
+    const production = await import(pathToFileURL(join(packageRoot, 'dist/packages/release-core/src/cli.js')).href);
     const run = (args, options = {}) => {
       const result = spawnSync(process.execPath, [cli, ...args], { cwd: temp, encoding: 'utf8', ...options });
       if (result.error) throw result.error;

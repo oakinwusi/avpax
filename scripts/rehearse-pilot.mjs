@@ -88,7 +88,7 @@ async function main() {
   try {
     const install = spawnSync('npm', ['install', '--ignore-scripts', '--no-save', '--no-package-lock', '--offline', tarball], { cwd: project, encoding: 'utf8', env: { ...process.env, ...installEnv } });
     if (install.status !== 0) fail(`offline local tarball install failed: ${install.stderr || install.stdout}`);
-    const packageRoot = join(project, 'node_modules', 'avpax');
+    const packageRoot = join(project, 'node_modules', '@oakinwusi', 'avpax');
     const cli = join(packageRoot, 'dist', 'src', 'bin.js');
     const action = join(packageRoot, '.github', 'actions', 'avpax-release-check', 'index.js');
     const production = await import(pathToFileURL(join(packageRoot, 'dist/packages/release-core/src/cli.js')).href);

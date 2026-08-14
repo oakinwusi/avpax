@@ -13,6 +13,10 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 test('Phase 3 package metadata has no runtime dependency and docs validate', () => {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'));
+  assert.equal(pkg.name, '@oakinwusi/avpax');
+  assert.equal(lock.name, '@oakinwusi/avpax');
+  assert.equal(lock.packages[''].name, '@oakinwusi/avpax');
+  assert.deepEqual(pkg.bin, { avpax: 'dist/src/bin.js' });
   assert.equal(pkg.dependencies, undefined);
   assert.equal(lock.packages[''].dependencies, undefined);
   assert.ok(readFileSync(join(root, 'examples/consumer/minimal-agent/package.json')));
@@ -25,7 +29,8 @@ test('Phase 3 exact tarball rehearses offline external onboarding', () => {
   const cacheDir = mkdtempSync(join(tmpdir(), 'avpax-phase3-cache-'));
   try {
     const report = JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--pack-destination', packDir, '--json'], { cwd: root, encoding: 'utf8', env: { ...process.env, npm_config_cache: cacheDir } }))[0];
-    assert.equal(report.name, 'avpax');
+    assert.equal(report.name, '@oakinwusi/avpax');
+    assert.equal(report.filename, 'oakinwusi-avpax-0.1.0.tgz');
     assert.ok(report.files.some(({ path }) => path === 'docs/GETTING_STARTED.md'));
     assert.ok(report.files.some(({ path }) => path === 'templates/integrations/github-actions-avpax.yml'));
     assert.equal(report.files.some(({ path }) => /^docs\/PHASE.*\.md$/i.test(path)), false);

@@ -3,7 +3,7 @@
   "project": "avpax-npm-package",
   "subject": {
     "kind": "npm-package",
-    "packageName": "avpax",
+    "packageName": "@oakinwusi/avpax",
     "discoveryMode": "node-runtime-contract-v1",
     "runtimeRoots": ["dist", ".github/actions/avpax-release-check"]
   },

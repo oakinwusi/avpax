@@ -11,17 +11,18 @@ import { validateBaseline } from '../dist/packages/release-core/src/index.js';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 
-test('Phase 13 rejects the old root baseline and keeps only the explicit demo fixture', () => {
+test('Phase 13 pins the accepted scoped package baseline and keeps the demo fixture separate', () => {
   const schema = read(join(root, 'spec/schemas/baseline.v1.schema.json'));
   const acceptedPath = join(root, '.avpax/release-check/baseline.json');
   assert.equal(existsSync(acceptedPath), true);
   const acceptedBytes = readFileSync(acceptedPath);
-  assert.equal(createHash('sha256').update(acceptedBytes).digest('hex'), '09127d14756a2fc1d95af95f742bce69c1b3d3746b9d750ec2ebccac348784f9');
+  assert.equal(createHash('sha256').update(acceptedBytes).digest('hex'), 'd5e43a716eea6a80db6530ea63b4c3a17cbab0055370a7e7f083e02d2b23dc65');
   const accepted = JSON.parse(acceptedBytes);
   validateBaseline(accepted);
   assert.equal(accepted.acceptedBy, 'oakinwusi');
-  assert.equal(accepted.acceptanceLabel, 'avpax-0.1.0-package');
-  assert.equal(accepted.releaseDigest, 'd7af75786aa7fe80f61b1029d45da0f22d092bb9832b7b2d2276c5591c539dde');
+  assert.equal(accepted.acceptanceLabel, 'oakinwusi-avpax-0.1.0-package');
+  assert.equal(accepted.releaseDigest, 'ef2fe8d4177e492d06ed95405c4f91fb816f04408c481f48caa801dc002a4f3b');
+  assert.equal(accepted.supersedesBaselineDigest, '09127d14756a2fc1d95af95f742bce69c1b3d3746b9d750ec2ebccac348784f9');
   assert.equal(accepted.authorities.length, 4);
   assert.deepEqual(accepted.surfaces, []);
   const baseline = read(join(root, '.avpax/release-check/invoice-agent-v1-baseline.json'));

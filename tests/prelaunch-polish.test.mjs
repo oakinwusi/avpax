@@ -68,9 +68,9 @@ test('publish guards reject wrong tags, old npm, and existing versions', async (
   assert.throws(() => assertTagMatchesVersion('branch', 'main', '0.1.0'));
   for (const version of ['11.4.99', '11.5.0', '11.5.1-beta.1', 'not-a-version']) assert.throws(() => assertSupportedNpm(version));
   for (const version of ['11.5.1', '11.5.2', '12.0.0']) assert.doesNotThrow(() => assertSupportedNpm(version));
-  await assert.doesNotReject(() => assertVersionAvailable('avpax', '0.1.0', async () => ({ status: 404 })));
-  await assert.rejects(() => assertVersionAvailable('avpax', '0.1.0', async () => ({ status: 200 })));
-  await assert.rejects(() => assertVersionAvailable('avpax', '0.1.0', async () => ({ status: 503 })));
+  await assert.doesNotReject(() => assertVersionAvailable('@oakinwusi/avpax', '0.1.0', async () => ({ status: 404 })));
+  await assert.rejects(() => assertVersionAvailable('@oakinwusi/avpax', '0.1.0', async () => ({ status: 200 })));
+  await assert.rejects(() => assertVersionAvailable('@oakinwusi/avpax', '0.1.0', async () => ({ status: 503 })));
 });
 
 test('packlist is stable across repeated dry runs and excludes workflows/secrets', () => {

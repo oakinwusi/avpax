@@ -9,5 +9,5 @@ expansion blocked by exit `20`.
 
 This draft describes tested local behavior only. It does not claim adoption,
 endorsement, a benchmark, certification, security, or a guarantee. Verify
-`npm view avpax version` before using any public npm or `npx` wording; until
-then, use a source checkout or exact local tarball.
+`npm view @oakinwusi/avpax version` before using any public npm or `npx`
+wording; until then, use a source checkout or exact local tarball.

@@ -1,8 +1,9 @@
 # Getting started with AVPax
 
 AVPax is a local deterministic release-check CLI. Before npm publication,
-use a source checkout or an exact local tarball. Use `npx avpax` only after
-`npm view avpax version` returns the version you intend to use.
+use a source checkout or an exact local tarball. Use `npx @oakinwusi/avpax`
+only after `npm view @oakinwusi/avpax version` returns the version you intend
+to use.
 
 ## Local tarball path
 
@@ -17,7 +18,7 @@ npm pack --ignore-scripts --pack-destination /tmp/avpax-pack
 In the application project, install the exact tarball with scripts disabled:
 
 ```sh
-npm install --ignore-scripts --no-save /tmp/avpax-pack/avpax-0.1.0.tgz
+npm install --ignore-scripts --no-save /tmp/avpax-pack/oakinwusi-avpax-0.1.0.tgz
 npx --no-install avpax init --accepted-by "human:release-owner"
 npx --no-install avpax verify
 npx --no-install avpax verify .

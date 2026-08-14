@@ -41,8 +41,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/avpax-pack"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/avpax-pack"
-          npm run rehearse:onboarding -- "$RUNNER_TEMP/avpax-pack/avpax-0.1.0.tgz"
-          npm run rehearse:pilot -- "$RUNNER_TEMP/avpax-pack/avpax-0.1.0.tgz"
+          npm run rehearse:onboarding -- "$RUNNER_TEMP/avpax-pack/oakinwusi-avpax-0.1.0.tgz"
+          npm run rehearse:pilot -- "$RUNNER_TEMP/avpax-pack/oakinwusi-avpax-0.1.0.tgz"
       - name: Prepare the exact npm package release subject
         run: npm run release:candidate -- "$RUNNER_TEMP/avpax-release-candidate"
       - name: Confirm release remains blocked until human baseline acceptance

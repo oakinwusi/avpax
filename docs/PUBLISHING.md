@@ -1,10 +1,10 @@
 # npm publication runbook
 
-The package metadata is `avpax@0.1.0`, but the public package must be checked
+The package metadata is `@oakinwusi/avpax@0.1.0`, but the public package must be checked
 at the registry immediately before release. The first version is a one-time,
 interactive bootstrap publication: Trusted Publisher settings live in the
 settings of an existing npm package, so they cannot be configured while
-`avpax` is absent. The bootstrap is authenticated by the maintainer and must
+`@oakinwusi/avpax` is absent. The bootstrap is authenticated by the maintainer and must
 not claim npm Trusted Publishing or OIDC provenance.
 
 The checked-in `.github/workflows/publish.yml` is for versions after the
@@ -16,7 +16,7 @@ for `v0.1.0`; its existing-version guard must reject that version.
 1. Confirm the npm account is the intended owner, its email is verified, and
    2FA is enabled for authorization and publishing. Do not put an email,
    password, OTP, passkey, or recovery code in this repository or its logs.
-2. Confirm `npm view avpax` returns the expected not-found result. A 404 is
+2. Confirm `npm view @oakinwusi/avpax` returns the expected not-found result. A 404 is
    only a point-in-time availability check; it does not reserve the name.
 3. Merge the independently approved release-preparation commit to `main`.
    Record the exact clean commit that will become `v0.1.0`.
@@ -32,8 +32,8 @@ for `v0.1.0`; its existing-version guard must reject that version.
    package. This is the only bootstrap publication and uses the maintainer's
    npm authentication and 2FA challenge.
 8. Verify the registry version, dist-tag, repository metadata, registry
-   tarball digest, and installed `npx avpax` behavior in an unrelated
-   temporary project.
+   tarball digest, the public `npx @oakinwusi/avpax` path, and the installed
+   `avpax` binary in an unrelated temporary project.
 9. Only after the package exists, configure npm Trusted Publishing with:
    `oakinwusi` / `avpax` / `publish.yml` / environment `npm`, allowing the
    `npm publish` action. npm's workflow field is the filename only, not the
@@ -74,7 +74,7 @@ before any further publication.
 Before bootstrap publication:
 
 ```sh
-npm view avpax
+npm view @oakinwusi/avpax
 npm ci --ignore-scripts
 npm run build
 npm test
@@ -86,10 +86,10 @@ After publication, compare the registry artifact with the inspected tarball
 and run:
 
 ```sh
-npm view avpax@0.1.0 name version dist-tags.latest repository dist.integrity dist.shasum --json
-npx --yes avpax@0.1.0 --help
-npx --yes avpax@0.1.0 init
-npx --yes avpax@0.1.0 verify
+npm view @oakinwusi/avpax@0.1.0 name version dist-tags.latest repository dist.integrity dist.shasum --json
+npx --yes @oakinwusi/avpax@0.1.0 --help
+npx --yes @oakinwusi/avpax@0.1.0 init
+npx --yes @oakinwusi/avpax@0.1.0 verify
 ```
 
 Until the registry check succeeds, use the source-build or local packed-

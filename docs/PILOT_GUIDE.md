@@ -2,7 +2,8 @@
 
 This guide is for a bounded local rehearsal. AVPax does not provide certification.
 Use an exact local tarball or source checkout. Before a public npm release,
-verify the tarball locally; use `npm view avpax version` before using `npx`.
+verify the tarball locally; use `npm view @oakinwusi/avpax version` before
+using the public `npx @oakinwusi/avpax` path.
 
 ## First trust
 

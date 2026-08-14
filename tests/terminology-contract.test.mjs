@@ -34,11 +34,13 @@ test('renamed state, Action, and predicate contracts are present', () => {
   const baselinePath = join(root, '.avpax/release-check/baseline.json');
   assert.equal(existsSync(baselinePath), true);
   const baselineBytes = readFileSync(baselinePath);
-  assert.equal(createHash('sha256').update(baselineBytes).digest('hex'), '09127d14756a2fc1d95af95f742bce69c1b3d3746b9d750ec2ebccac348784f9');
+  assert.equal(createHash('sha256').update(baselineBytes).digest('hex'), 'd5e43a716eea6a80db6530ea63b4c3a17cbab0055370a7e7f083e02d2b23dc65');
   const baseline = JSON.parse(baselineBytes);
   validateBaseline(baseline);
   assert.equal(baseline.acceptedBy, 'oakinwusi');
-  assert.equal(baseline.acceptanceLabel, 'avpax-0.1.0-package');
+  assert.equal(baseline.acceptanceLabel, 'oakinwusi-avpax-0.1.0-package');
+  assert.equal(baseline.releaseDigest, 'ef2fe8d4177e492d06ed95405c4f91fb816f04408c481f48caa801dc002a4f3b');
+  assert.equal(baseline.supersedesBaselineDigest, '09127d14756a2fc1d95af95f742bce69c1b3d3746b9d750ec2ebccac348784f9');
   assert.equal(baseline.authorities.length, 4);
   assert.deepEqual(baseline.surfaces, []);
   assert.equal(existsSync(join(root, '.github/actions/avpax-release-check/action.yml')), true);

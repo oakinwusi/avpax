@@ -24,13 +24,13 @@ export async function assertVersionAvailable(name, version, fetchImpl = globalTh
 
 export async function validatePublishEnvironment({ env = process.env, npmVersion = execFileSync('npm', ['--version'], { encoding: 'utf8' }).trim(), fetchImpl } = {}) {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  if (pkg.name !== 'avpax' || pkg.private === true || pkg.publishConfig?.access !== 'public') throw new Error('package metadata is not publishable as public avpax');
+  if (pkg.name !== '@oakinwusi/avpax' || pkg.private === true || pkg.publishConfig?.access !== 'public') throw new Error('package metadata is not publishable as public @oakinwusi/avpax');
   assertTagMatchesVersion(env.GITHUB_REF_TYPE, env.GITHUB_REF_NAME, pkg.version);
   assertSupportedNpm(npmVersion);
   return assertVersionAvailable(pkg.name, pkg.version, fetchImpl);
 }
 
 if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) {
-  try { const result = await validatePublishEnvironment(); console.log(`npm ${result.status}: avpax@${JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version} is available for first publication`); }
+  try { const result = await validatePublishEnvironment(); console.log(`npm ${result.status}: @oakinwusi/avpax@${JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version} is available for first publication`); }
   catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
 }

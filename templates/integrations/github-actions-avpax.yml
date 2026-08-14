@@ -1,0 +1,19 @@
+name: AI release check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: ./.github/actions/avpax-release-check
+        with:
+          target: .
+          baseline: .avpax/release-check/baseline.json
+          policy: .avpax/release-check/policy.json
+          output: release-evidence
+          review-behavior: fail

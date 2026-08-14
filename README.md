@@ -1,6 +1,6 @@
 # AVPax
 
-> **AVPax — the release gate for AI-generated applications.**
+> **AVPax — deterministic AI release checks for AI-generated applications.**
 
 [![CI](https://github.com/oakinwusi/avpax/actions/workflows/ci.yml/badge.svg)](https://github.com/oakinwusi/avpax/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/oakinwusi/avpax)](LICENSE)
@@ -55,6 +55,18 @@ The packed artifact can also be installed into an unrelated local project with
 `npm pack --ignore-scripts` and `npm install --no-save <tarball>`. No network
 service or hosted registry is required by the core engine.
 
+For the complete offline onboarding rehearsal, run
+`npm run rehearse:onboarding -- /absolute/path/to/avpax-0.1.0.tgz` after a
+local build. The rehearsal uses a temporary unrelated project and a
+test-only acceptance identity; it never changes this checkout.
+
+Pilot operators can use the [pilot guide](docs/PILOT_GUIDE.md),
+[operator guide](docs/OPERATOR_GUIDE.md), and
+[evidence handling guide](docs/EVIDENCE_HANDLING.md). These describe local
+feedback and evidence hygiene only; no support SLA, private intake channel,
+or remote evidence service is configured. See [security](SECURITY.md),
+[support](SUPPORT.md), and [privacy](PRIVACY.md) for the current boundaries.
+
 ## The trust ceremony
 
 `init` is the first-trust operation. It creates the local configuration,
@@ -78,18 +90,23 @@ critical `email.send` authority and must fail against the v1 baseline:
 
 ```sh
 node dist/src/bin.js verify fixtures/invoice-agent/v1 \
-  --baseline .avpax/release-assurance/invoice-agent-v1-baseline.json \
-  --policy .avpax/release-assurance/policy.json
+  --baseline .avpax/release-check/invoice-agent-v1-baseline.json \
+  --policy .avpax/release-check/policy.json
 
 node dist/src/bin.js verify fixtures/invoice-agent/v2 \
-  --baseline .avpax/release-assurance/invoice-agent-v1-baseline.json \
-  --policy .avpax/release-assurance/policy.json
+  --baseline .avpax/release-check/invoice-agent-v1-baseline.json \
+  --policy .avpax/release-check/policy.json
 # exits 20: critical authority expansion
 ```
 
 Use `diff --baseline <file> --candidate <evidence-dir>` for an informational
 comparison. It reports critical/material findings but exits `0`; `verify` is
 the policy gate and blocks v2 with exit `20`.
+
+The [reproducible Invoice demonstration](docs/DEMO.md) regenerates the v1
+PASS/0, informational diff PASS/0, and v2 `email.send` FAIL/20 results. See
+[comparison and limitations](docs/COMPARISON_AND_LIMITATIONS.md) for the
+bounded product claim and non-goals.
 
 ## Agents, IDEs, and CI
 
@@ -109,7 +126,7 @@ possible authority sources.
 
 ## Evidence and standards boundary
 
-Evidence is written under `.avpax/release-assurance/runs/<unique-run>/`; the
+Evidence is written under `.avpax/release-check/runs/<unique-run>/`; the
 `latest.json` and `latest-successful.json` files are atomic convenience
 pointers, never trust inputs. The package includes a CycloneDX 1.7.1 AI/ML
 BOM, in-toto Statement/v1 predicate, DSSE v1.0.2-compatible envelope, and
@@ -121,9 +138,9 @@ offline catalog versions, retrieval dates, URLs, and local artifact digests.
 
 | Code | Meaning |
 | ---: | --- |
-| `0` | Successful command; a release gate PASS |
+| `0` | Successful command; a policy PASS |
 | `10` | Completed REVIEW requiring human attention |
-| `20` | Release gate FAIL; policy expansion is blocked |
+| `20` | Policy FAIL; a material or critical expansion is blocked |
 | `30` | Invalid command, configuration, policy, baseline, or schema |
 | `40` | Integrity, signature, digest, subject, or attestation failure |
 | `50` | Incomplete scan or filesystem operation |
@@ -144,6 +161,6 @@ for pull requests and does not use a long-lived npm token. The initial v0.1.0
 publication remains a separate, deliberate Phase 2 operation; see
 [publishing](docs/PUBLISHING.md).
 
-AVPax is Apache-2.0 licensed. It is a local release-assurance tool, not a
+AVPax is Apache-2.0 licensed. It is a local AI release-check tool, not a
 hosted dashboard, generic evaluation framework, registry, or certification
 authority.

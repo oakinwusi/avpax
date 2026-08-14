@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "project": "avpax-npm-package",
+  "subject": {
+    "kind": "npm-package",
+    "packageName": "avpax",
+    "discoveryMode": "node-runtime-contract-v1",
+    "runtimeRoots": ["dist", ".github/actions/avpax-release-check"]
+  },
+  "exclude": [],
+  "authorities": [
+    { "action": "file.read", "actor": "tool", "resource": "operator-selected local project, configuration, evidence, and public-key files", "effect": "read", "scope": "local filesystem", "constraints": ["operator-selected or AVPax-managed paths", "no target-code execution", "path-containment and no-follow checks"], "severity": "medium", "materiality": "material" },
+    { "action": "file.write", "actor": "tool", "resource": "AVPax-managed state, evidence, integration files, and operator-selected outputs", "effect": "write", "scope": "local filesystem", "constraints": ["atomic publication where supported", "no silent overwrite", "path-containment and no-follow checks"], "severity": "high", "materiality": "material" },
+    { "action": "crypto.key.generate", "actor": "operator", "resource": "local Ed25519 key pair", "effect": "generate", "scope": "operator-selected local key directory", "constraints": ["explicit keygen command", "encrypted private key", "restrictive private-key mode", "no overwrite without explicit authorization"], "severity": "medium", "materiality": "material" },
+    { "action": "crypto.sign", "actor": "operator", "resource": "bound local AVPax evidence package", "effect": "sign", "scope": "local evidence", "constraints": ["explicit signing request", "Ed25519", "DSSE v1.0.2", "evidence-bound predicate"], "severity": "medium", "materiality": "material" }
+  ]
+}

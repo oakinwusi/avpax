@@ -1,0 +1,3 @@
+version: 1
+project: minimal-agent-consumer
+authorities: [{"action":"invoice.read","actor":"minimal-agent","resource":"invoice-records"}]

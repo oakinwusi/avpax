@@ -1,142 +1,130 @@
-# AVPax v0.1 Launch UX — Final Independent Sol QA
-
-Date: 2026-08-09 (America/New_York)
+# Final Sol High QA Report — AVPax Release Check Post-Acceptance
 
 ## Decision
 
-**PASS**
+**PASS — local technical release-candidate readiness after explicit package-baseline acceptance.**
 
-The exact implementation candidate
-`0729b2ed11a164e0a1f050b967bb8ad512d94187` satisfies the frozen v0.1 launch
-contract with no material defect found. This report supersedes the prior FAIL
-reports committed as `85a9f6db82c104f375a50db221698200dcc0746c`
-(candidate `780771a065f7c8b2c11f31d390ab72909c76cf55`) and
-`121430b45b7b53883292575dee1f2d3d8502c302`
-(candidate `57d24aed35279f834c76f241802c613c01e670a7`).
+This report supersedes the pre-acceptance QA report. The user explicitly accepted the exact displayed package baseline. No staging, commit, push, pull request, merge, tag, release, npm publication, or external setting change occurred during this verification.
 
-This was independent GPT-5.6 Sol High verification. Product code was not
-changed. All execution used a fresh isolated copy or unrelated temporary
-projects.
+## Scope and protected state
 
-## Candidate and identity
+- Independent QA date: 2026-08-13.
+- Repository: `/Users/gates/DxzProjects/OpenSrc Projects/avpax`.
+- Isolated verification workspace: `/private/tmp/avpax-postaccept-final-sol.zb8BFE/repo`.
+- Fresh unaccepted candidate: `/private/tmp/avpax-postaccept-final-sol.zb8BFE/final-candidate`.
+- Branch: `feat/phase-1-prelaunch-polish`.
+- HEAD: `37e9e5daaeb011821ba751d5c491fde0319c83ff`.
+- Git index: empty.
+- `git diff --check`: PASS.
+- `QA_REPORT.md` pre-verification SHA-256: `f4d5a4d46ad179d6ec746f96eda459fca3a5f8eae859c23dcb5e3a2f6671f171`.
+- `package-lock.json` SHA-256: `978ececdf97d3f404815fa93136a1b180920991aba7b0d6c76d4808a5b33675b`.
+- Source fixture `.avpax` residue: none.
 
-- Branch: `feat/v0.1-launch-ux`
-- Tested implementation: `0729b2ed11a164e0a1f050b967bb8ad512d94187`
-- Source state before QA: clean
-- Source remotes: none
-- Package: `avpax@0.1.0`, public access metadata, no `private` flag
-- Executables: sole bin `avpax`
-- No stale `avpax-ra` or `avpax-release-assurance` package/product alias was
-  found outside the historical QA report being superseded.
+## Accepted baseline
 
-## Reproduced checks
+Canonical active package baseline: `.avpax/release-check/baseline.json`.
 
-### Locked build and accumulated suite
+- Canonical SHA-256: `09127d14756a2fc1d95af95f742bce69c1b3d3746b9d750ec2ebccac348784f9`.
+- Reconstructed byte-for-byte using AVPax’s baseline command from the independently verified candidate evidence: PASS.
+- Closed runtime schema validation: PASS.
+- Unknown/extra fields: none.
+- `acceptedBy`: `oakinwusi`.
+- `acceptanceLabel`: `avpax-0.1.0-package`.
+- `acceptedAt`: `deterministic`.
+- `supersedesBaselineDigest`: `null`.
+- Release digest: `d7af75786aa7fe80f61b1029d45da0f22d092bb9832b7b2d2276c5591c539dde`.
+- Authorities: exactly four, matching the accepted candidate field-for-field.
+- Surfaces: zero.
+- Authority-manifest digest: `76e716c135dbc1ac9627eb50b52182febd4bae36578a345c219f800f8f159d94`.
+- Surface-manifest digest: `ada901f58464915a54062c157f7b780666d50c412c36ad0e676e21354824c889`.
+- Accepted candidate evidence-manifest digest: `88deb9121b75b92c1d757e659959d97d65ab945033d0b2092704690d255970e9`.
+- Config digest: `4cbf8ddaef2406fef44f473bbe9c273b59bcc7a48304a9f04fedd96af24c042d`.
+- Policy digest: `166d451adfe2459e25516e3bc127442d6721b5d0a9b2c2f57f1f458acbc71913`.
+- Schema-catalog digest: `6f0ae3001670da0e2009dfc4675ddd9823193de4cf0ea3a4a5989f80f4d643a7`.
+- Detector: `node-runtime-contract-v1`.
+- Tool-build digest: `1e2e933cc2ee25f1908d35edcb78356dc978a4fbce2f958bf646486bc74758de`.
+- Active package baseline count: one. The Invoice baseline remains a distinct explicit demo fixture.
 
-- Locked install: PASS (`npm ci`, isolated writable npm cache)
-- Build/typecheck and deterministic Action rebuild: PASS
-- Full test suite: **63 passed, 0 failed, 0 skipped**
-- Independent adversarial harness: **23 groups passed**, covering **40 live
-  CLI result envelopes**
-- Independent JSON Schema draft 2020-12 compilation: PASS
+The accepted baseline remained byte-identical before and after all checks.
 
-### Three previously open blockers
+## Tests and validators
 
-1. **Default auto errors — PASS.** With `--format` omitted, non-TTY and CI
-   executions each produced exactly one JSON object on stdout for exits 30,
-   40, 50, and 70. Every object's `exitCode` matched the process status and
-   validated through both the runtime validator and the committed schema.
-   Explicit `human`, `json`, and `auto` modes behaved distinctly; a real TTY
-   selected human output.
-2. **Closed schema/runtime parity — PASS.** Representative results for all
-   eight commands and exits 0/10/20/30/40/50/70 validated. Independent probes
-   added unknown top-level fields and unknown nested fields in evidence, diff
-   summaries, and catalog digests; both the JSON Schema and runtime validator
-   rejected them.
-3. **Informational diff — PASS.** Invoice v1-to-v2 `diff` reported critical
-   findings and reason code `authority.critical-expansion` while returning
-   outcome `PASS`, result `exitCode: 0`, and process exit 0. `verify` against
-   the same v1 baseline returned `FAIL`/20.
+- Focused post-acceptance matrix: **27/27 PASS**.
+- Full suite: **113/113 PASS**; zero failures, skips, cancellations, or todos.
+- Documentation validator: PASS; 9 onboarding documents/templates.
+- Launch-kit validator: PASS; 6 files.
+- Pilot validator: PASS; 13 pilot files and package boundary.
+- Package validator: PASS.
+- Graph, catalog, raw GitHub schema namespace, Acorn, terminology, claims, standards, onboarding, launch, pilot, signal, rollback, fixture-integrity, and prior tamper contracts: PASS.
 
-### Launch and trust behavior
+The four post-acceptance tests distinguish repository state from isolated state:
 
-- Packed `avpax init` and installed `avpax verify` defaulted to the current
-  directory; `verify .` also worked.
-- Immediate unchanged verification returned PASS/0.
-- Repeated bare verification created distinct immutable evidence run paths.
-- Bare init recorded the visibly unauthenticated fallback
-  `local-operator-unverified`, the explicit label `initial-baseline-via-init`,
-  and all required digests.
-- Incomplete init returned REVIEW/10, retained its auditable accepted baseline,
-  wrote `latest-attempt`, and did not create or advance `latest-successful`.
-- Second init refused with exit 30 and did not alter the baseline.
-- CI init refused unless both `--allow-ci-init` and explicit `--accepted-by`
-  were supplied.
-- Baseline replacement refused missing supersession metadata (30), rejected an
-  incorrect compare-and-swap digest (40), and recorded the exact predecessor
-  digest plus acceptance metadata on a valid replacement.
-- Missing-baseline verification returned REVIEW/10 with a complete evidence
-  path and manifest digest, updated `latest-attempt`, and did not create
-  `latest-successful`.
-- Atomic init preflight preserved a hostile pre-existing managed target without
-  partial writes. A forced mid-transaction permission failure returned 70,
-  removed only files created by the failed attempt, and preserved an unrelated
-  unmanaged file.
-- `latest-successful` advanced only on PASS and stayed unchanged after REVIEW
-  and FAIL; `latest-attempt` advanced for each attempt.
-- Evidence-bound signed attestation verification passed offline. Accumulated
-  integrity, malformed-input, path/key, redaction, determinism, and evidence
-  attacks remained green in the full suite.
+- The canonical repository baseline is required, schema-validated, and pinned by exact SHA-256 and accepted identity/label.
+- Explicit missing-baseline behavior uses a guaranteed nonexistent temporary path.
+- Generated package subjects and candidates still forbid `.avpax`.
+- Candidate review/evidence remains unaccepted and contains no `acceptedBy`.
 
-### Output, CLI, Action, and integrations
+## Package and executable graph
 
-- Every promised command emitted a schema-valid result: `init`, `scan`,
-  `baseline`, `verify`, `diff`, `keygen`, `verify-attestation`, and `standards`.
-- Stable exits reproduced: 0, 10, 20, 30, 40, 50, and 70.
-- JSON mode emitted one object on stdout; diagnostics remained on stderr.
-- Human output was materially distinct from JSON output.
-- The packed, copied, dependency-free Action bundle independently produced:
-  PASS/0, REVIEW/10, and FAIL/20, with matching `verdict`, release digest, and
-  evidence digest outputs.
-- Bundle freshness matched the current core aside from the intentional local
-  import rewrite used by the self-contained bundle.
-- Documentation and all integration snippets use the vendor-neutral shell +
-  JSON + exit-code contract and reserve baseline acceptance/replacement for a
-  human release owner. No vendor runtime dependency or partnership claim was
-  found.
-- Claims remain bounded: AVPax does not claim comprehensive discovery,
-  generated or executed application tests, HTML reporting, certification, or
-  official IDE partnerships.
+Fresh package:
 
-## Deterministic package audit
+- Identity: `avpax@0.1.0`.
+- Files: 96.
+- Size: 338342 bytes.
+- Unpacked size: 1612726 bytes.
+- Sole binary: `avpax -> dist/src/bin.js`.
+- Runtime dependencies: none.
+- SHA-1: `6b020385f9ef919f2d907d312471319970b8b9ff`.
+- SHA-256: `f03493b66c7305fb871aef996711a1c6f8b8d30a6eb82bbfda2c9b443b05850e`.
+- npm integrity: `sha512-e90YzCF4WbiqKEmM73rY6B6Os6uHcPvCz0US58+Y9ueXG8h5uJVSwi37DoPcqELcU7Nf7587jrv1oyUieppVEw==`.
+- Packaged baseline, `.avpax`, QA report, internal candidates, caches, keys, and generated evidence: absent.
+- Executable graph: 10/10 reachable from manifest-derived package and Action entrypoints.
+- Acorn: pinned 8.15.0 with MIT license; parser copies remain inside the immutable runtime roots; no fallback or exemption.
 
-Pristine packaging and packaging after the full test run were byte-identical:
+## Accepted-baseline lifecycle
 
-- File count: **67**
-- Size: **188,542 bytes**
-- Unpacked size: **949,157 bytes**
-- SHA-1: `9f75d223f5b416c13e7626a941944cdd8ff0a08d`
-- SHA-256: `907da92b6d84b04cd871de4a2a87e277cf5d252e931e10b58b649fe7595c8318`
+Direct verification of the exact extracted package:
 
-The tarball contained the CLI/runtime, closed result schema, standards/schema
-assets, fixtures, documentation/templates, and self-contained Action. It did
-not contain generated `.avpax` state, pointers, node_modules, caches, tarballs,
-private keys, QA temporary paths, or stale build artifacts. Independent
-injection checks proved that root key-like, tarball, and `.avpax` files remain
-outside the packlist and that a stale packaged `dist` bundle makes validation
-fail closed.
+- Verdict: PASS.
+- Exit: 0.
+- Coverage: complete; zero gaps.
+- Release digest: `d7af75786aa7fe80f61b1029d45da0f22d092bb9832b7b2d2276c5591c539dde`.
+- Authority changes: zero; all four records are unchanged.
+- Surface changes: zero.
+- Fresh evidence-manifest digest: `e181ad0994421c9d140be3ec924e5e419c9da018db5dc59d939f9289624dbc22`.
 
-## Public registry limitation
+Packaged GitHub Action:
 
-A read-only lookup of `avpax` on the public npm registry returned **404 Not
-Found** on 2026-08-09. The package name/bin selection and packed/local `npx`
-execution are ready, but the exact public command `npx avpax ...` will not work
-for ordinary users until a separately authorized npm publication occurs. No
-publication, remote creation, push, tag, merge, rename, or other external state
-change was performed during this QA.
+- Verdict: PASS.
+- Exit: 0.
+- Release digest: exact match.
+- Evidence digest: `e181ad0994421c9d140be3ec924e5e419c9da018db5dc59d939f9289624dbc22`.
 
-## Release conclusion
+Offline signing:
 
-The candidate is ready for the separately authorized branch integration,
-public repository creation, and npm publication workflow. Those launch actions
-are outside this QA result and remain unexecuted.
+- Encrypted Ed25519 key generation: PASS; private key owner-only.
+- Signed verification: PASS/0.
+- Subject-bound offline attestation verification: PASS/0.
+- Evidence mutation: exit 40.
+- Signature mutation: exit 40.
+- Explicit nonexistent baseline: REVIEW/10 with `baseline.missing`.
+
+Fresh candidate isolation:
+
+- Files indexed: 96.
+- Release digest: exact accepted digest.
+- Authorities: four.
+- Surfaces: zero.
+- Coverage: complete under `node-runtime-contract-v1`.
+- Canonical subject contains no `.avpax`.
+- Review/evidence contains no `acceptedBy`.
+
+## Claims and limitations
+
+AVPax provides deterministic Release Check results and inspectable local evidence. It does not claim assurance, certification, comprehensive discovery, security or safety guarantees, legal compliance, endorsement, warranty, or standards certification. Complete coverage remains bounded by the declared static runtime model.
+
+Candidate publication uses a cooperative same-parent reservation plus repeated identity/absence checks and atomic directory rename. Node.js does not provide a portable directory rename-no-replace primitive, so a hostile non-cooperating local process can theoretically race the final check-to-rename window. No stronger cross-process guarantee is claimed.
+
+## Conclusion
+
+No material defect remains in the accepted local release contract. The repository is ready for the already-authorized stage/commit/push, non-draft PR, CI, and merge sequence. Those actions were not performed during this independent QA pass; npm publication and GitHub/npm settings remain untouched.

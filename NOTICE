@@ -1,5 +1,9 @@
-AVPax Release Assurance
+AVPax Release Check
 Copyright 2026 AVPax contributors.
 
 The standards named by this project remain the property of their respective
 publishers. AVPax makes no certification or conformance claim.
+
+The npm package includes Acorn 8.15.0, used by the offline
+node-runtime-contract-v1 release-subject inspection. Acorn is distributed
+under its MIT license in the packaged ACORN_LICENSE files.

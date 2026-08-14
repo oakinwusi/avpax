@@ -8,10 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { assertSupportedNpm, assertTagMatchesVersion, assertVersionAvailable } from '../scripts/validate-publish.mjs';
 import { validateCliResult } from '../dist/packages/release-core/src/cli.js';
 import { safeWriteNoClobber, writeJsonNoClobber } from '../dist/packages/release-core/src/index.js';
+import { fixturePath, rewriteFixtureArgs } from './fixture-sandbox.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'dist/src/bin.js');
-const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8' });
+const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...rewriteFixtureArgs(args)], { cwd, encoding: 'utf8' });
 const jsonRun = (cwd, ...args) => { const result = run(cwd, ...args, '--format', 'json'); assert.doesNotThrow(() => JSON.parse(result.stdout || '{}')); return { result, value: JSON.parse(result.stdout) }; };
 
 test('init appends a bounded .gitignore block and keeps trust inputs visible', () => {
@@ -19,8 +20,8 @@ test('init appends a bounded .gitignore block and keeps trust inputs visible', (
   const first = jsonRun(project, 'init'); assert.equal(first.result.status, 0, first.result.stderr);
   const managed = readFileSync(join(project, '.gitignore')); assert.ok(managed.subarray(0, original.length).equals(original)); assert.equal((managed.toString().match(/AVPax generated state v1/g) ?? []).length, 2); assert.equal(lstatSync(join(project, '.gitignore')).mode & 0o777, 0o640);
   execFileSync('git', ['init', '--quiet', project]);
-  for (const ignored of ['.avpax/release-assurance/runs/x', '.avpax/release-assurance/latest.json', '.avpax/keys/private.pem', 'release-evidence/x']) assert.equal(spawnSync('git', ['-C', project, 'check-ignore', '-q', '--', ignored]).status, 0, ignored);
-  for (const visible of ['avpax.release.yaml', '.avpax/release-assurance/policy.json', '.avpax/release-assurance/baseline.json', '.github/actions/avpax-release-gate/index.js', '.github/workflows/avpax-release-gate.yml']) assert.notEqual(spawnSync('git', ['-C', project, 'check-ignore', '-q', '--', visible]).status, 0, visible);
+  for (const ignored of ['.avpax/release-check/runs/x', '.avpax/release-check/latest.json', '.avpax/keys/private.pem', 'release-evidence/x']) assert.equal(spawnSync('git', ['-C', project, 'check-ignore', '-q', '--', ignored]).status, 0, ignored);
+  for (const visible of ['avpax.release.yaml', '.avpax/release-check/policy.json', '.avpax/release-check/baseline.json', '.github/actions/avpax-release-check/index.js', '.github/workflows/avpax-release-check.yml']) assert.notEqual(spawnSync('git', ['-C', project, 'check-ignore', '-q', '--', visible]).status, 0, visible);
   const second = jsonRun(project, 'init'); assert.equal(second.result.status, 30); assert.equal(readFileSync(join(project, '.gitignore')).toString(), managed.toString());
   const premanaged = mkdtempSync(join(tmpdir(), 'avpax-gitignore-premanaged-')); writeFileSync(join(premanaged, '.gitignore'), managed); const idempotent = jsonRun(premanaged, 'init'); assert.equal(idempotent.result.status, 0); assert.equal(readFileSync(join(premanaged, '.gitignore')).toString(), managed.toString());
 });
@@ -32,7 +33,7 @@ test('init preserves a no-final-newline .gitignore and rejects malformed or syml
 });
 
 test('init rolls back managed files and .gitignore after a scan failure', () => {
-  const project = mkdtempSync(join(tmpdir(), 'avpax-gitignore-rollback-')); writeFileSync(join(project, '.gitignore'), 'keep-me\n'); const fifo = join(project, 'unsupported.pipe'); execFileSync('mkfifo', [fifo]); const result = jsonRun(project, 'init'); assert.equal(result.result.status, 70); assert.equal(readFileSync(join(project, '.gitignore'), 'utf8'), 'keep-me\n'); for (const path of ['avpax.release.yaml', '.avpax/release-assurance/policy.json', '.avpax/release-assurance/baseline.json', '.github/actions/avpax-release-gate', '.github/workflows/avpax-release-gate.yml']) assert.equal(existsSync(join(project, path)), false, path); assert.equal(existsSync(fifo), true);
+  const project = mkdtempSync(join(tmpdir(), 'avpax-gitignore-rollback-')); writeFileSync(join(project, '.gitignore'), 'keep-me\n'); const fifo = join(project, 'unsupported.pipe'); execFileSync('mkfifo', [fifo]); const result = jsonRun(project, 'init'); assert.equal(result.result.status, 70); assert.equal(readFileSync(join(project, '.gitignore'), 'utf8'), 'keep-me\n'); for (const path of ['avpax.release.yaml', '.avpax/release-check/policy.json', '.avpax/release-check/baseline.json', '.github/actions/avpax-release-check', '.github/workflows/avpax-release-check.yml']) assert.equal(existsSync(join(project, path)), false, path); assert.equal(existsSync(fifo), true);
 });
 
 test('human renderer is multiline and JSON remains one validated object', () => {
@@ -41,14 +42,16 @@ test('human renderer is multiline and JSON remains one validated object', () => 
 });
 
 test('human verify summaries distinguish PASS and FAIL without changing exits', () => {
-  const pass = run(root, 'verify', 'fixtures/invoice-agent/v1', '--baseline', '.avpax/release-assurance/invoice-agent-v1-baseline.json', '--policy', '.avpax/release-assurance/policy.json', '--format', 'human'); assert.equal(pass.status, 0, pass.stderr); assert.match(pass.stderr, /AVPax verify — PASS/); assert.match(pass.stderr, /✓ Baseline and policy checks passed/);
-  const fail = run(root, 'verify', 'fixtures/invoice-agent/v2', '--baseline', '.avpax/release-assurance/invoice-agent-v1-baseline.json', '--policy', '.avpax/release-assurance/policy.json', '--format', 'human'); assert.equal(fail.status, 20); assert.match(fail.stderr, /AVPax verify — FAIL/); assert.match(fail.stderr, /✗ Release gate blocked/); assert.equal((fail.stderr.match(/avpax: release gate/g) ?? []).length, 0);
+  const pass = run(root, 'verify', 'fixtures/invoice-agent/v1', '--baseline', '.avpax/release-check/invoice-agent-v1-baseline.json', '--policy', '.avpax/release-check/policy.json', '--format', 'human'); assert.equal(pass.status, 0, pass.stderr); assert.match(pass.stderr, /AVPax verify — PASS/); assert.match(pass.stderr, /✓ Release check PASS; baseline and policy checks passed/);
+  const fail = run(root, 'verify', 'fixtures/invoice-agent/v2', '--baseline', '.avpax/release-check/invoice-agent-v1-baseline.json', '--policy', '.avpax/release-check/policy.json', '--format', 'human'); assert.equal(fail.status, 20); assert.match(fail.stderr, /AVPax verify — FAIL/); assert.match(fail.stderr, /✗ Release check FAIL; policy gate blocked/); assert.equal((fail.stderr.match(/avpax: release check/g) ?? []).length, 0);
 });
 
 test('copied Action preserves PASS, REVIEW, and FAIL verdicts', () => {
-  const passDir = mkdtempSync(join(tmpdir(), 'avpax-action-pass-')); const passOut = join(passDir, 'github-output'); const pass = spawnSync(process.execPath, [join(root, '.github/actions/avpax-release-gate/index.js')], { cwd: root, encoding: 'utf8', env: { ...process.env, INPUT_TARGET: 'fixtures/invoice-agent/v1', INPUT_BASELINE: '.avpax/release-assurance/invoice-agent-v1-baseline.json', INPUT_POLICY: '.avpax/release-assurance/policy.json', INPUT_OUTPUT: join(passDir, 'evidence'), GITHUB_OUTPUT: passOut } }); assert.equal(pass.status, 0, pass.stderr); assert.match(readFileSync(passOut, 'utf8'), /verdict=PASS/);
-  const reviewDir = mkdtempSync(join(tmpdir(), 'avpax-action-review-')); const reviewOut = join(reviewDir, 'github-output'); const review = spawnSync(process.execPath, [join(root, '.github/actions/avpax-release-gate/index.js')], { cwd: reviewDir, encoding: 'utf8', env: { ...process.env, INPUT_TARGET: '.', INPUT_BASELINE: join(reviewDir, 'missing.json'), INPUT_OUTPUT: join(reviewDir, 'evidence'), GITHUB_OUTPUT: reviewOut } }); assert.equal(review.status, 10); assert.match(readFileSync(reviewOut, 'utf8'), /verdict=REVIEW/);
-  const failDir = mkdtempSync(join(tmpdir(), 'avpax-action-fail-')); const failOut = join(failDir, 'github-output'); const fail = spawnSync(process.execPath, [join(root, '.github/actions/avpax-release-gate/index.js')], { cwd: root, encoding: 'utf8', env: { ...process.env, INPUT_TARGET: 'fixtures/invoice-agent/v2', INPUT_BASELINE: '.avpax/release-assurance/invoice-agent-v1-baseline.json', INPUT_POLICY: '.avpax/release-assurance/policy.json', INPUT_OUTPUT: join(failDir, 'evidence'), GITHUB_OUTPUT: failOut } }); assert.equal(fail.status, 20); assert.match(readFileSync(failOut, 'utf8'), /verdict=FAIL/);
+  const invoiceV1 = fixturePath('fixtures/invoice-agent/v1');
+  const invoiceV2 = fixturePath('fixtures/invoice-agent/v2');
+  const passDir = mkdtempSync(join(tmpdir(), 'avpax-action-pass-')); const passOut = join(passDir, 'github-output'); const pass = spawnSync(process.execPath, [join(root, '.github/actions/avpax-release-check/index.js')], { cwd: root, encoding: 'utf8', env: { ...process.env, INPUT_TARGET: invoiceV1, INPUT_BASELINE: '.avpax/release-check/invoice-agent-v1-baseline.json', INPUT_POLICY: '.avpax/release-check/policy.json', INPUT_OUTPUT: join(passDir, 'evidence'), GITHUB_OUTPUT: passOut } }); assert.equal(pass.status, 0, pass.stderr); assert.match(readFileSync(passOut, 'utf8'), /verdict=PASS/);
+  const reviewDir = mkdtempSync(join(tmpdir(), 'avpax-action-review-')); const reviewOut = join(reviewDir, 'github-output'); const review = spawnSync(process.execPath, [join(root, '.github/actions/avpax-release-check/index.js')], { cwd: reviewDir, encoding: 'utf8', env: { ...process.env, INPUT_TARGET: '.', INPUT_BASELINE: join(reviewDir, 'missing.json'), INPUT_OUTPUT: join(reviewDir, 'evidence'), GITHUB_OUTPUT: reviewOut } }); assert.equal(review.status, 10); assert.match(readFileSync(reviewOut, 'utf8'), /verdict=REVIEW/);
+  const failDir = mkdtempSync(join(tmpdir(), 'avpax-action-fail-')); const failOut = join(failDir, 'github-output'); const fail = spawnSync(process.execPath, [join(root, '.github/actions/avpax-release-check/index.js')], { cwd: root, encoding: 'utf8', env: { ...process.env, INPUT_TARGET: invoiceV2, INPUT_BASELINE: '.avpax/release-check/invoice-agent-v1-baseline.json', INPUT_POLICY: '.avpax/release-check/policy.json', INPUT_OUTPUT: join(failDir, 'evidence'), GITHUB_OUTPUT: failOut } }); assert.equal(fail.status, 20); assert.match(readFileSync(failOut, 'utf8'), /verdict=FAIL/);
 });
 
 test('CI and publish workflows are bounded, pinned, and non-PR publishing', () => {
@@ -75,11 +78,11 @@ test('packlist is stable across repeated dry runs and excludes workflows/secrets
 test('init no-clobber publication preserves concurrent sentinels for every managed target class', () => {
   const rootDir = mkdtempSync(join(tmpdir(), 'avpax-no-clobber-'));
   const targets = [
-    ['policy', join(rootDir, '.avpax/release-assurance/policy.json')],
-    ['baseline', join(rootDir, '.avpax/release-assurance/baseline.json')],
-    ['workflow', join(rootDir, '.github/workflows/avpax-release-gate.yml')],
-    ['action-file', join(rootDir, '.github/actions/avpax-release-gate/index.js')],
-    ['latest-pointer', join(rootDir, '.avpax/release-assurance/latest.json')],
+    ['policy', join(rootDir, '.avpax/release-check/policy.json')],
+    ['baseline', join(rootDir, '.avpax/release-check/baseline.json')],
+    ['workflow', join(rootDir, '.github/workflows/avpax-release-check.yml')],
+    ['action-file', join(rootDir, '.github/actions/avpax-release-check/index.js')],
+    ['latest-pointer', join(rootDir, '.avpax/release-check/latest.json')],
     ['gitignore', join(rootDir, '.gitignore')],
   ];
   for (const [label, path] of targets) {

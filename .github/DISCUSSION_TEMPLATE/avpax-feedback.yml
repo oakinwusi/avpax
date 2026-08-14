@@ -1,0 +1,18 @@
+title: "AVPax feedback"
+body:
+  - type: markdown
+    attributes:
+      value: Remove secrets, private prompts, tokens, customer data, and private evidence before posting. This is an unpublished template.
+  - type: textarea
+    id: experience
+    attributes:
+      label: What did you try?
+      description: Include sanitized commands and PASS/REVIEW/FAIL outcomes.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What should change?
+    validations:
+      required: true

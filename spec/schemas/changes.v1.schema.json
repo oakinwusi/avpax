@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://avpax.dev/schema/changes.v1.json",
+  "$id": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schemas/changes.v1.schema.json",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "changes", "summary"],
@@ -14,8 +14,8 @@
         "required": ["type", "critical", "material"],
         "properties": {
           "type": { "enum": ["added", "removed", "expanded", "contracted", "modified", "unchanged", "unknown"] },
-          "before": { "$ref": "https://avpax.dev/schema/authority.v1.schema.json#/$defs/authority" },
-          "authority": { "$ref": "https://avpax.dev/schema/authority.v1.schema.json#/$defs/authority" },
+          "before": { "$ref": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schemas/authority.v1.schema.json#/$defs/authority" },
+          "authority": { "$ref": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schemas/authority.v1.schema.json#/$defs/authority" },
           "critical": { "type": "boolean" },
           "material": { "type": "boolean" }
         }
@@ -34,13 +34,13 @@
           "before": {
             "oneOf": [
               { "type": "null" },
-              { "$ref": "https://avpax.dev/schema/surface.v1.json#/$defs/surface" }
+              { "$ref": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schemas/surface.v1.schema.json#/$defs/surface" }
             ]
           },
           "after": {
             "oneOf": [
               { "type": "null" },
-              { "$ref": "https://avpax.dev/schema/surface.v1.json#/$defs/surface" }
+              { "$ref": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schemas/surface.v1.schema.json#/$defs/surface" }
             ]
           },
           "material": { "type": "boolean" },

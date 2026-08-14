@@ -32,6 +32,7 @@ jobs:
           npm test
           npm run package:validate
           npm pack --dry-run --ignore-scripts
+          npm run release:verify
       - name: Validate tag, package metadata, npm CLI, and registry state
         run: node scripts/validate-publish.mjs
       - name: Publish through npm Trusted Publishing

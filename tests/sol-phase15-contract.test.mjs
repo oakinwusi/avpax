@@ -6,11 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { rewriteFixtureArgs } from './fixture-sandbox.mjs';
 import { canonicalJson } from '../dist/packages/release-core/src/index.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'dist/src/bin.js');
-const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8' });
+const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...rewriteFixtureArgs(args)], { cwd, encoding: 'utf8' });
 const hash = value => createHash('sha256').update(value).digest('hex');
 
 test('Phase 15 runtime baseline validation rejects unknown nested provenance location fields', () => {

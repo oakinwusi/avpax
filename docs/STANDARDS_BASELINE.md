@@ -30,7 +30,7 @@ digests; `avpax standards` reports the pinned set without needing a network.
 - The in-toto `subject` is the exact AVPax release index, identified by its
   SHA-256 digest. Every subject entry has a digest.
 - The AVPax predicate type is provisionally
-  `https://avpax.dev/attestation/release-assurance/v1`. Domain control must be
+  `https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/attestation/v1/predicate.schema.json`. Domain control must be
   confirmed before the first public artifact; if it is not controlled, change
   the URI before any public release and freeze it thereafter.
 - CycloneDX JSON uses `bomFormat: "CycloneDX"`, `specVersion: "1.7"`, and the

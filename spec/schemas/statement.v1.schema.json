@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://avpax.dev/schema/statement.v1.json",
+  "$id": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schemas/statement.v1.schema.json",
   "type": "object",
   "additionalProperties": false,
   "required": ["_type", "subject", "predicateType", "predicate"],
@@ -17,7 +17,7 @@
         }
       }
     },
-    "predicateType": { "type": "string" },
+    "predicateType": { "const": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/attestation/v1/predicate.schema.json" },
     "predicate": {
       "type": "object", "additionalProperties": false,
       "required": ["evidenceManifest", "decision", "baseline", "policy", "config", "catalogs", "artifacts", "coverage", "checks", "tool", "standards"],
@@ -33,8 +33,8 @@
         "config": { "$ref": "#/$defs/digest" },
         "catalogs": {
           "type": "object", "additionalProperties": false,
-          "required": ["authority", "detectors", "standards"],
-          "properties": { "authority": { "$ref": "#/$defs/hex" }, "detectors": { "$ref": "#/$defs/hex" }, "standards": { "$ref": "#/$defs/hex" } }
+          "required": ["authority", "detectors", "standards", "schemas"],
+          "properties": { "authority": { "$ref": "#/$defs/hex" }, "detectors": { "$ref": "#/$defs/hex" }, "standards": { "$ref": "#/$defs/hex" }, "schemas": { "$ref": "#/$defs/hex" } }
         },
         "artifacts": {
           "type": "object", "additionalProperties": false,

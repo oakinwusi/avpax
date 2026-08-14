@@ -1,10 +1,17 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-const forbidden = /(?:private|secret|\.pem$|\.key$|\.tgz$|node_modules|predecessor|sunset|\.avpax|latest(?:-successful|-attempt)?\.json|stale|cache|tmp|\.github\/workflows)/i;
-for (const required of ['dist/src/bin.js', '.github/actions/avpax-release-gate/action.yml', '.github/actions/avpax-release-gate/bundle/cli.js', '.github/actions/avpax-release-gate/bundle/core.js', 'README.md', 'docs/PUBLISHING.md', 'docs/integrations/ai-coding-agents.md']) if (!existsSync(required)) throw new Error(`required package file missing: ${required}`);
+const forbidden = /(?:private|secret|\.pem$|\.key$|\.tgz$|node_modules|predecessor|sunset|\.avpax|latest(?:-successful|-attempt)?\.json|stale|cache|tmp|\.github\/workflows|^(?:examples|scripts|tests|artifacts|launch|release)\/|^docs\/phase.*\.md$|^qa_report\.md$)/i;
+for (const required of ['dist/src/bin.js', '.github/actions/avpax-release-check/action.yml', '.github/actions/avpax-release-check/index.js', '.github/actions/avpax-release-check/bundle/cli.js', '.github/actions/avpax-release-check/bundle/core.js', 'README.md', 'docs/PUBLISHING.md', 'docs/STANDARDS_BASELINE.md', 'docs/GETTING_STARTED.md', 'docs/DEMO.md', 'docs/COMPARISON_AND_LIMITATIONS.md', 'docs/integrations/ai-coding-agents.md', 'docs/integrations/ci-shell.md', 'docs/integrations/github-actions.md', 'templates/integrations/generic-agent.md']) if (!existsSync(required)) throw new Error(`required package file missing: ${required}`);
 const raw = execFileSync('npm', ['pack', '--dry-run', '--ignore-scripts', '--json'], { encoding: 'utf8' });
 const report = JSON.parse(raw)[0];
 const files = report.files.map((x) => x.path);
 for (const file of files) if (forbidden.test(file)) throw new Error(`forbidden package path: ${file}`);
-if (files.some((file) => file.startsWith('dist/') && !/\.js$|\.json$|\.map$|\.d\.ts$/.test(file))) throw new Error('unexpected generated build artifact in package');
-for (const required of ['dist/src/bin.js', 'dist/packages/release-core/src/index.js', 'spec/schemas/baseline.v1.schema.json', 'schemas/cli-result.v1.schema.json']) if (!files.includes(required)) throw new Error(`required package file missing from packlist: ${required}`);
+if (files.some((file) => file.startsWith('dist/') && !/\.js$|\.mjs$|\.cjs$|\.json$|\.map$|\.d\.ts$|ACORN_LICENSE$/.test(file))) throw new Error('unexpected generated build artifact in package');
+for (const file of files) if (/^(?:examples|scripts|tests|artifacts|launch|release)\//i.test(file) || /^docs\/phase.*\.md$/i.test(file) || /^qa_report\.md$/i.test(file)) throw new Error(`internal planning or Phase 3 artifact leaked into package: ${file}`);
+for (const required of ['dist/src/bin.js', 'dist/packages/release-core/src/index.js', 'dist/packages/release-core/src/acorn-parser.js', 'dist/packages/release-core/src/acorn.mjs', 'dist/packages/release-core/src/ACORN_LICENSE', '.github/actions/avpax-release-check/index.js', '.github/actions/avpax-release-check/bundle/acorn-parser.js', '.github/actions/avpax-release-check/bundle/acorn.mjs', '.github/actions/avpax-release-check/bundle/ACORN_LICENSE', 'spec/schemas/baseline.v1.schema.json', 'spec/schemas/cli-result.v1.schema.json', 'spec/schemas/release-subject.v1.schema.json', 'spec/schemas/authority-catalog.v1.schema.json', 'spec/schemas/detectors-catalog.v1.schema.json', 'spec/schemas/standards-catalog.v1.schema.json', 'spec/schemas/schema-catalog.v1.schema.json', 'spec/schema-catalog.v1.json', 'spec/attestation/v1/predicate.schema.json', 'docs/DEMO.md', 'docs/COMPARISON_AND_LIMITATIONS.md']) if (!files.includes(required)) throw new Error(`required package file missing from packlist: ${required}`);
+if (files.includes('.github/actions/avpax-release-check/bundle/index.js')) throw new Error('redundant Action bundle/index.js must not ship');
+if (files.some((file) => file === 'vendor/typescript.cjs' || file.includes('/vendor/typescript.cjs') || file.includes('runtime-parser.js'))) throw new Error('obsolete parser file leaked into package');
+for (const parserFile of ['dist/packages/release-core/src/acorn-parser.js', '.github/actions/avpax-release-check/bundle/acorn-parser.js']) {
+  const body = readFileSync(parserFile, 'utf8');
+  if (body.includes("from 'acorn'") || body.includes('from "acorn"')) throw new Error(`unbundled Acorn import in ${parserFile}`);
+}

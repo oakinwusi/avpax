@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schemas/detectors-catalog.v1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "detectorVersion", "mode", "dynamicBehavior"],
+  "properties": {
+    "schemaVersion": { "const": "1" },
+    "detectorVersion": { "type": "string", "minLength": 1 },
+    "mode": { "type": "string", "minLength": 1 },
+    "dynamicBehavior": { "type": "string", "minLength": 1 }
+  }
+}

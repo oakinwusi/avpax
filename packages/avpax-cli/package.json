@@ -1,0 +1,41 @@
+{
+  "name": "avpax-cli",
+  "version": "0.1.0",
+  "description": "Temporary unscoped launcher for the AVPax command-line tool",
+  "type": "module",
+  "bin": {
+    "avpax-cli": "bin/avpax-cli.js"
+  },
+  "files": [
+    "bin",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/oakinwusi/avpax.git",
+    "directory": "packages/avpax-cli"
+  },
+  "homepage": "https://github.com/oakinwusi/avpax",
+  "bugs": {
+    "url": "https://github.com/oakinwusi/avpax/issues"
+  },
+  "keywords": [
+    "ai",
+    "agent",
+    "release-check",
+    "cli",
+    "avpax"
+  ],
+  "dependencies": {
+    "@oakinwusi/avpax": "0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

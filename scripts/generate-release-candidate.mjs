@@ -14,13 +14,15 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { verifyEvidenceManifest } from '../dist/packages/release-core/src/index.js';
 import { spawnFileSync } from './release-subject-util.mjs';
 import { assertExactCanonicalSubject } from './release-candidate-lib.mjs';
 
+const temporaryRoot = resolve(tmpdir());
 const requested = process.argv[2] ? resolve(process.argv[2]) : null;
-const defaultParent = requested ? null : mkdtempSync(join('/private/tmp', 'avpax-release-candidate-parent-'));
+const defaultParent = requested ? null : mkdtempSync(join(temporaryRoot, 'avpax-release-candidate-parent-'));
 let finalPath = requested ?? join(defaultParent, 'candidate');
 let stagePath;
 let stageIdentity;
@@ -152,7 +154,7 @@ try {
   stagePath = mkdtempSync(join(dirname(finalPath), `.${basename(finalPath)}.avpax-stage-`), { encoding: 'utf8' });
   stageIdentity = identity(stagePath);
 
-  packDir = mkdtempSync(join('/private/tmp', 'avpax-release-pack-'));
+  packDir = mkdtempSync(join(temporaryRoot, 'avpax-release-pack-'));
   const packed = JSON.parse(spawnFileSync('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', packDir], {
     env: { ...process.env, npm_config_cache: join(packDir, 'npm-cache') },
   }))[0];
@@ -161,7 +163,7 @@ try {
   const metadata = JSON.parse(readFileSync(join(stagePath, 'subject', 'release-subject.json'), 'utf8'));
   const canonical = assertExactCanonicalSubject(subject, metadata, packed.files);
 
-  scanDir = mkdtempSync(join('/private/tmp', 'avpax-release-scan-'));
+  scanDir = mkdtempSync(join(temporaryRoot, 'avpax-release-scan-'));
   const scanSubject = join(scanDir, 'package');
   spawnFileSync(process.execPath, ['-e', `import { cpSync, mkdirSync } from 'node:fs'; mkdirSync(process.argv[2], { recursive: true }); cpSync(process.argv[1], process.argv[2], { recursive: true, dereference: false, errorOnExist: true });`, subject, scanSubject]);
   mkdirSync(join(stagePath, 'evidence'), { recursive: true, mode: 0o700 });

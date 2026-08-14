@@ -12,7 +12,9 @@ import { assertExactCanonicalSubject } from '../scripts/release-candidate-lib.mj
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 function candidateEnv(dir, extra = {}) {
-  return { ...process.env, ...extra, npm_config_cache: join(dir, 'npm-cache'), npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' };
+  const runtimeTemp = join(dir, 'runtime-tmp');
+  mkdirSync(runtimeTemp, { recursive: true });
+  return { ...process.env, TMPDIR: runtimeTemp, TMP: runtimeTemp, TEMP: runtimeTemp, ...extra, npm_config_cache: join(dir, 'npm-cache'), npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' };
 }
 
 function runCandidate(dir, extra = {}) {
@@ -55,7 +57,7 @@ function assertAcceptedPackageBaseline() {
 test('release candidate scans the exact packed subject and remains unaccepted', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avpax-release-subject-test-'));
   try {
-    const env = { ...process.env, npm_config_cache: join(dir, 'npm-cache'), npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' };
+    const env = candidateEnv(dir);
     const result = spawnSync(process.execPath, [join(root, 'scripts/generate-release-candidate.mjs'), join(dir, 'candidate')], { cwd: root, encoding: 'utf8', env });
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const review = JSON.parse(readFileSync(join(dir, 'candidate', 'review.json'), 'utf8'));
@@ -80,7 +82,7 @@ test('release candidate scans the exact packed subject and remains unaccepted', 
 test('canonical release subject rejects extra, missing, and byte-changed files', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avpax-release-subject-integrity-test-'));
   try {
-    const env = { ...process.env, npm_config_cache: join(dir, 'npm-cache'), npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' };
+    const env = candidateEnv(dir);
     const prepared = spawnSync(process.execPath, [join(root, 'scripts/prepare-release-subject.mjs'), '--output', join(dir, 'subject')], { cwd: root, encoding: 'utf8', env });
     assert.equal(prepared.status, 0, prepared.stderr || prepared.stdout);
     const subject = join(dir, 'subject', 'package');
@@ -104,7 +106,7 @@ test('candidate final commit point rejects every canonical subject mutation', ()
   for (const mutation of mutations) {
     const dir = mkdtempSync(join(tmpdir(), `avpax-release-final-${mutation}-`));
     try {
-      const env = { ...process.env, AVPAX_TEST_INJECT_CANONICAL_MUTATION: mutation, npm_config_cache: join(dir, 'npm-cache'), npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' };
+      const env = candidateEnv(dir, { AVPAX_TEST_INJECT_CANONICAL_MUTATION: mutation });
       const result = spawnSync(process.execPath, [join(root, 'scripts/generate-release-candidate.mjs'), join(dir, 'candidate')], { cwd: root, encoding: 'utf8', env });
       assert.notEqual(result.status, 0, `${mutation} unexpectedly succeeded`);
       assert.equal(result.stdout.trim(), '', `${mutation} emitted success output`);
@@ -190,7 +192,7 @@ test('candidate remains absent until promotion and signals clean owned staging',
 test('candidate provenance is closed, validated before success, and signs/verifies offline', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avpax-provenance-contract-test-'));
   try {
-    const env = { ...process.env, npm_config_cache: join(dir, 'npm-cache'), npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' };
+    const env = candidateEnv(dir);
     const result = spawnSync(process.execPath, [join(root, 'scripts/generate-release-candidate.mjs'), join(dir, 'candidate')], { cwd: root, encoding: 'utf8', env });
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const candidate = join(dir, 'candidate'); const evidence = join(candidate, 'evidence');
@@ -220,7 +222,7 @@ test('candidate provenance is closed, validated before success, and signs/verifi
 test('runtime graph roots come only from manifests and every shipped executable is reachable', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avpax-runtime-graph-test-'));
   try {
-    const env = { ...process.env, npm_config_cache: join(dir, 'npm-cache'), npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' };
+    const env = candidateEnv(dir);
     const prepared = spawnSync(process.execPath, [join(root, 'scripts/prepare-release-subject.mjs'), '--output', join(dir, 'subject')], { cwd: root, encoding: 'utf8', env });
     assert.equal(prepared.status, 0, prepared.stderr || prepared.stdout);
     const base = join(dir, 'subject', 'package');
@@ -280,7 +282,7 @@ test('release subject runtime contract reviews dynamic and external imports with
 test('release subject contract rejects executable-location, syntax, root, and declaration bypasses', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avpax-runtime-attacks-test-'));
   try {
-    const env = { ...process.env, npm_config_cache: join(dir, 'npm-cache'), npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' };
+    const env = candidateEnv(dir);
     const prepared = spawnSync(process.execPath, [join(root, 'scripts/prepare-release-subject.mjs'), '--output', join(dir, 'subject')], { cwd: root, encoding: 'utf8', env });
     assert.equal(prepared.status, 0, prepared.stderr || prepared.stdout);
     const base = join(dir, 'subject', 'package'); const config = loadJson(join(root, 'release/avpax-package.release.json'));
@@ -302,7 +304,7 @@ test('release subject contract rejects executable-location, syntax, root, and de
 test('release candidate binds the packaged schema catalog and specific manifest schemas', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avpax-catalog-binding-test-'));
   try {
-    const env = { ...process.env, npm_config_cache: join(dir, 'npm-cache'), npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' };
+    const env = candidateEnv(dir);
     const result = spawnSync(process.execPath, [join(root, 'scripts/generate-release-candidate.mjs'), join(dir, 'candidate')], { cwd: root, encoding: 'utf8', env });
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const candidate = join(dir, 'candidate'); const packageCatalog = readFileSync(join(candidate, 'subject/package/spec/schema-catalog.v1.json')); const evidenceCatalog = readFileSync(join(candidate, 'evidence/catalogs/schemas.json'));
@@ -316,7 +318,7 @@ test('release candidate binds the packaged schema catalog and specific manifest 
 test('node runtime contract rejects computed privileged access and semantic declaration weakening', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avpax-computed-runtime-test-'));
   try {
-    const env = { ...process.env, npm_config_cache: join(dir, 'npm-cache'), npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' };
+    const env = candidateEnv(dir);
     const prepared = spawnSync(process.execPath, [join(root, 'scripts/prepare-release-subject.mjs'), '--output', join(dir, 'subject')], { cwd: root, encoding: 'utf8', env });
     assert.equal(prepared.status, 0, prepared.stderr || prepared.stdout);
     const base = join(dir, 'subject', 'package'); const config = loadJson(join(root, 'release/avpax-package.release.json'));
@@ -335,7 +337,7 @@ test('node runtime contract rejects computed privileged access and semantic decl
 test('Acorn parser bytes are inside the runtime roots and parser mutation/removal fails closed', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avpax-parser-boundary-test-'));
   try {
-    const env = { ...process.env, npm_config_cache: join(dir, 'npm-cache'), npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' };
+    const env = candidateEnv(dir);
     const prepared = spawnSync(process.execPath, [join(root, 'scripts/prepare-release-subject.mjs'), '--output', join(dir, 'subject')], { cwd: root, encoding: 'utf8', env });
     assert.equal(prepared.status, 0, prepared.stderr || prepared.stdout);
     const base = join(dir, 'subject', 'package'); const config = loadJson(join(root, 'release/avpax-package.release.json'));
@@ -363,7 +365,7 @@ test('Acorn parse failures cannot recover to complete coverage', () => {
 test('scope-aware abstract bindings isolate destructuring and alias regressions', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avpax-scope-binding-test-'));
   try {
-    const env = { ...process.env, npm_config_cache: join(dir, 'npm-cache'), npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' };
+    const env = candidateEnv(dir);
     const prepared = spawnSync(process.execPath, [join(root, 'scripts/prepare-release-subject.mjs'), '--output', join(dir, 'subject')], { cwd: root, encoding: 'utf8', env });
     assert.equal(prepared.status, 0, prepared.stderr || prepared.stdout);
     const base = join(dir, 'subject', 'package'); const config = loadJson(join(root, 'release/avpax-package.release.json'));
@@ -390,7 +392,7 @@ test('scope-aware abstract bindings isolate destructuring and alias regressions'
 test('interprocedural bindings fail closed without treating shadowed parameters as globals', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avpax-interprocedural-binding-test-'));
   try {
-    const env = { ...process.env, npm_config_cache: join(dir, 'npm-cache'), npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' };
+    const env = candidateEnv(dir);
     const prepared = spawnSync(process.execPath, [join(root, 'scripts/prepare-release-subject.mjs'), '--output', join(dir, 'subject')], { cwd: root, encoding: 'utf8', env });
     assert.equal(prepared.status, 0, prepared.stderr || prepared.stdout);
     const base = join(dir, 'subject', 'package'); const config = loadJson(join(root, 'release/avpax-package.release.json'));

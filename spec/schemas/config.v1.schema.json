@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://avpax.dev/schema/config.v1.json",
+  "$id": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schemas/config.v1.schema.json",
   "type": "object",
   "additionalProperties": false,
   "required": ["version"],

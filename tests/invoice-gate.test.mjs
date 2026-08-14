@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { rewriteFixtureArgs } from './fixture-sandbox.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'dist/src/bin.js');
-const run = (...args) => spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' });
+const run = (...args) => spawnSync(process.execPath, [cli, ...rewriteFixtureArgs(args)], { cwd: root, encoding: 'utf8' });
 
 test('Invoice Agent v2 email.send is a critical baseline expansion', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avpax-test-'));

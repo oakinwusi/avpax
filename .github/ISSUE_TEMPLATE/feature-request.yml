@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest a bounded local release-check improvement
+title: "feature: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: Do not include secrets, private prompts, customer data, or private evidence.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and desired outcome
+    validations:
+      required: true
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Scope and tradeoffs
+      description: Explain how the request remains local, deterministic, and vendor-neutral.
+    validations:
+      required: true

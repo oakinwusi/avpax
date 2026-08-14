@@ -30,12 +30,11 @@ function assertClosedAuthority(schema, authoritySchema, node, label) {
   assert.equal(provenance?.additionalProperties, false, `${label}.provenance accepts unknown fields`);
   assert.ok(provenance?.required?.includes('location'), `${label}.provenance does not require location`);
   const location = provenance?.properties?.location;
-  assert.equal(location?.additionalProperties, false, `${label}.provenance.location accepts unknown fields`);
-  assert.deepEqual(Object.keys(location?.properties ?? {}).sort(), ['jsonPointer', 'line'],
-    `${label}.provenance.location does not match the canonical location fields`);
-  assert.equal(location.properties.line.type, 'integer');
-  assert.equal(location.properties.line.minimum, 1);
-  assert.equal(location.properties.jsonPointer.type, 'string');
+  const branches = (location?.oneOf ?? [location]).map((branch) => resolveReference(authoritySchema, authoritySchema, branch, `${label}.location`));
+  assert.ok(branches.some((branch) => branch?.additionalProperties === false && branch?.required?.includes('line') && branch?.required?.includes('column') && branch?.required?.includes('nodeType') && branch?.required?.includes('primitive')),
+    `${label}.provenance.location lacks the closed observed contract`);
+  assert.ok(branches.some((branch) => branch?.additionalProperties === false && Object.keys(branch?.properties ?? {}).sort().join(',') === 'jsonPointer,line'),
+    `${label}.provenance.location lacks the supported legacy declaration form`);
 }
 
 test('Phase 17 changes schema recursively closes embedded authority provenance locations', () => {

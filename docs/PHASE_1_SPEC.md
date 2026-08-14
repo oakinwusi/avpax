@@ -1,8 +1,13 @@
-# AVPax AI Release Assurance — Phase 1 specification
+# AVPax AI Release Check — Phase 1 specification
 
 Status: **approved planning target, not implemented**  
 Date: **2026-08-08**  
-Positioning: **AVPax — the release gate for AI-generated applications.**
+Positioning: **AVPax — deterministic AI release checks for AI-generated applications.**
+
+Pre-release terminology migration note: the checked-in baseline is retained as
+an inspectable fixture only. It is not silently migrated or trusted for a new
+release; the maintainer must perform an explicit baseline acceptance ceremony
+against the renamed tree before any public artifact is produced.
 
 ## 1. Product contract
 
@@ -42,7 +47,7 @@ product. It does not execute the target, install its dependencies, call models,
 judge output quality, guarantee complete discovery, or certify security,
 compliance, safety, or any external standard.
 
-## 2. Assurance invariants
+## 2. Trust invariants
 
 1. The target repository is untrusted input. The core is static and read-only.
 2. No target imports, package scripts, generators, hooks, or binaries execute.
@@ -218,7 +223,7 @@ visible in the evidence and invalidates the previous gate result.
 
 ## 6. Evidence package contract
 
-Default directory: `.avpax/release-assurance/runs/<releaseDigest>/`.
+Default directory: `.avpax/release-check/runs/<releaseDigest>/`.
 
 ```text
 release-evidence/
@@ -320,7 +325,7 @@ The DSSE payload is an in-toto Statement:
     "name": "release-index.json",
     "digest": {"sha256": "<release-index-digest>"}
   }],
-  "predicateType": "https://avpax.dev/attestation/release-assurance/v1",
+  "predicateType": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/attestation/v1/predicate.schema.json",
   "predicate": {
     "evidenceManifest": {"sha256": "<digest>"},
     "decision": {"verdict": "PASS|FAIL|REVIEW", "sha256": "<digest>"},
@@ -334,7 +339,7 @@ The DSSE payload is an in-toto Statement:
 }
 ```
 
-The exact predicate schema will live at `spec/attestation/v1/schema.json` and
+The exact predicate schema will live at `spec/attestation/v1/predicate.schema.json` and
 forbids unrecognized top-level predicate fields. `payloadType` is
 `application/vnd.in-toto+json`. DSSE PAE and base64 processing follow the
 published specification and its test vectors.
@@ -388,7 +393,7 @@ artifacts and canonicalized before access.
 
 | Command | MVP contract |
 | --- | --- |
-| `avpax init [path]` | Create `avpax.release.yaml`, `.avpax/release-assurance/`, baseline/policy templates, and a CI example; refuse overwrite. |
+| `avpax init [path]` | Create `avpax.release.yaml`, `.avpax/release-check/`, baseline/policy templates, and a CI example; refuse overwrite. |
 | `avpax scan [path] --output <dir>` | Build the exact release index, surface, authority manifest, coverage, checks, and CycloneDX BOM without executing the target. |
 | `avpax baseline --from <evidence-dir> --output <file> --accept <label> --accepted-by <assertion>` | Create a canonical local acceptance record; never infer acceptance or update in CI. |
 | `avpax diff --baseline <file> --candidate <evidence-dir>` | Emit stable authority changes and materiality; no policy verdict required. |
@@ -514,7 +519,7 @@ pins the CLI package/version; no install-time scripts or runtime downloads.
 
 | Ambiguity | MVP default |
 | --- | --- |
-| Public predicate domain ownership | Provisional `avpax.dev` URI; founder must confirm before public artifacts; change once before v1 if needed. |
+| Public predicate domain ownership | Provisional `raw.githubusercontent.com/oakinwusi/avpax/main/spec` URI; founder must confirm before public artifacts; change once before v1 if needed. |
 | How complete source discovery can be | Node/TS/JS literal patterns plus explicit declaration; unknown/dynamic behavior => REVIEW. |
 | Whether REVIEW blocks deployment | Yes in GitHub Action; explicit warn-only configuration is visible. |
 | Whether all authority additions are critical | Effects have catalog severity; all material expansions fail even below critical. |

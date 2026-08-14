@@ -5,11 +5,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { rewriteFixtureArgs } from './fixture-sandbox.mjs';
 import { canonicalJson } from '../dist/packages/release-core/src/index.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'dist/src/bin.js');
-const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8' });
+const localProcessEnv = { ...process.env };
+delete localProcessEnv.CI;
+delete localProcessEnv.GITHUB_ACTIONS;
+const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...rewriteFixtureArgs(args)], { cwd, encoding: 'utf8', env: localProcessEnv });
 const temp = () => mkdtempSync(join(tmpdir(), 'avpax-sol-qa-'));
 
 function signedFixture() {

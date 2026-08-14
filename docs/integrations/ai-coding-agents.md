@@ -5,8 +5,11 @@ JSON, and interpret the documented exit code. These instructions are examples
 for major IDEs and agents, not official plugins or partnerships.
 
 ```sh
-npm exec -- avpax verify . --format json
+npx --no-install avpax verify . --format json
 ```
+
+Before npm publication, use the locally installed tarball or
+`node /absolute/path/to/avpax/dist/src/bin.js verify . --format json` instead.
 
 Exit `0` permits release, `10` requires review, `20` blocks a policy expansion,
 `30` is invalid input, `40` is integrity failure, `50` is incomplete scanning,

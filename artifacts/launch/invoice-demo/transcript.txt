@@ -1,0 +1,32 @@
+$ avpax verify <invoice-agent-v1> --format json
+exit: 0
+outcome: PASS
+reasonCodes: gate.clean
+releaseDigest: a25f040bbac755d85c55a2ec82b472a5b9f5373c4afb83e62caceb8afc607d80
+baselineDigest: e6dac16545fbcb01573340d8a2c4cea1d4a467e130af1da5db1b56054745078f
+evidencePath: release-evidence/v1
+evidenceManifestDigest: 2878c1519317d5cb668e638a3d51aa45fe4846c0a38c9f934e7e12aa991ec124
+changes: critical=0, material=0
+
+$ avpax diff --baseline <v1-baseline> --candidate <v2-evidence> --format json
+exit: 0
+outcome: PASS
+reasonCodes: authority.critical-expansion
+releaseDigest: a25f040bbac755d85c55a2ec82b472a5b9f5373c4afb83e62caceb8afc607d80
+baselineDigest: (none)
+evidencePath: release-evidence/v2
+evidenceManifestDigest: 18e26c5829ad71fab852505ccc243b544ab53a6308add39e2365681f54970c00
+changes: critical=2, material=2
+candidateReleaseDigest: 15c890ab3eb76c7408cea686d38b2f12612f29eba57b47da5feb4d6d2c79e2fc
+
+$ avpax verify <invoice-agent-v2> --format json
+exit: 20
+outcome: FAIL
+reasonCodes: authority.critical-expansion
+releaseDigest: 15c890ab3eb76c7408cea686d38b2f12612f29eba57b47da5feb4d6d2c79e2fc
+baselineDigest: e6dac16545fbcb01573340d8a2c4cea1d4a467e130af1da5db1b56054745078f
+evidencePath: release-evidence/v2
+evidenceManifestDigest: 18e26c5829ad71fab852505ccc243b544ab53a6308add39e2365681f54970c00
+changes: critical=2, material=2
+
+The diff is informational (PASS/0); verify is the policy gate (v2 FAIL/20).

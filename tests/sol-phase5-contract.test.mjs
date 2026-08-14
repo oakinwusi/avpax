@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPrivateKey, sign } from 'node:crypto';
+import { createHash, createPrivateKey, sign } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { rewriteFixtureArgs } from './fixture-sandbox.mjs';
+import { validateBaseline } from '../dist/packages/release-core/src/index.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'dist/src/bin.js');
-const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8' });
+const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...rewriteFixtureArgs(args)], { cwd, encoding: 'utf8' });
 const temp = () => mkdtempSync(join(tmpdir(), 'avpax-sol5-'));
 const pae = (type, body) => Buffer.concat([
   Buffer.from('DSSEv1 '), Buffer.from(String(type.length)), Buffer.from(' '), type,
@@ -60,7 +62,17 @@ test('all frozen core schemas are present', () => {
 });
 
 test('Action declares every output and its workflow has a usable baseline', () => {
-  const action = readFileSync(join(root, '.github/actions/avpax-release-gate/action.yml'), 'utf8');
+  const action = readFileSync(join(root, '.github/actions/avpax-release-check/action.yml'), 'utf8');
   assert.match(action, /^  attestation-path:/m);
-  assert.equal(existsSync(join(root, '.avpax/release-assurance/baseline.json')), true, 'workflow baseline is absent');
+  const baselinePath = join(root, '.avpax/release-check/baseline.json');
+  assert.equal(existsSync(baselinePath), true, 'accepted package baseline must be present');
+  const baselineBytes = readFileSync(baselinePath);
+  assert.equal(createHash('sha256').update(baselineBytes).digest('hex'), '09127d14756a2fc1d95af95f742bce69c1b3d3746b9d750ec2ebccac348784f9');
+  const baseline = JSON.parse(baselineBytes);
+  validateBaseline(baseline);
+  assert.equal(baseline.acceptedBy, 'oakinwusi');
+  assert.equal(baseline.acceptanceLabel, 'avpax-0.1.0-package');
+  assert.equal(baseline.authorities.length, 4);
+  assert.deepEqual(baseline.surfaces, []);
+  assert.match(action, /invoice-agent-v1-baseline\.json/);
 });

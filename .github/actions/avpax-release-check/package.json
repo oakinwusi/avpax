@@ -1,0 +1,5 @@
+{
+  "name": "avpax-release-check-action",
+  "private": true,
+  "type": "module"
+}

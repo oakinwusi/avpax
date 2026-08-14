@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "denyCriticalExpansion": true,
+  "denyMaterialExpansion": true,
+  "reviewUnknown": true,
+  "requireSignature": false,
+  "warnOnlyReview": false
+}

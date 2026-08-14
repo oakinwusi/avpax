@@ -1,1 +1,1 @@
-{"schemaVersion":"1","detectorVersion":"literal-authority-v2","mode":"static-only","dynamicBehavior":"unknown-and-review"}
+{"schemaVersion":"1","detectorVersion":"node-runtime-contract-v1","mode":"static-parse-trace","dynamicBehavior":"reject-and-review"}

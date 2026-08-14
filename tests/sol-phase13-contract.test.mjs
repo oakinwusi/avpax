@@ -1,17 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { validateBaseline } from '../dist/packages/release-core/src/index.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 
-test('Phase 13 shipped baseline schema accepts the checked-in generated baseline', () => {
+test('Phase 13 rejects the old root baseline and keeps only the explicit demo fixture', () => {
   const schema = read(join(root, 'spec/schemas/baseline.v1.schema.json'));
-  const baseline = read(join(root, '.avpax/release-assurance/baseline.json'));
+  const acceptedPath = join(root, '.avpax/release-check/baseline.json');
+  assert.equal(existsSync(acceptedPath), true);
+  const acceptedBytes = readFileSync(acceptedPath);
+  assert.equal(createHash('sha256').update(acceptedBytes).digest('hex'), '09127d14756a2fc1d95af95f742bce69c1b3d3746b9d750ec2ebccac348784f9');
+  const accepted = JSON.parse(acceptedBytes);
+  validateBaseline(accepted);
+  assert.equal(accepted.acceptedBy, 'oakinwusi');
+  assert.equal(accepted.acceptanceLabel, 'avpax-0.1.0-package');
+  assert.equal(accepted.releaseDigest, 'd7af75786aa7fe80f61b1029d45da0f22d092bb9832b7b2d2276c5591c539dde');
+  assert.equal(accepted.authorities.length, 4);
+  assert.deepEqual(accepted.surfaces, []);
+  const baseline = read(join(root, '.avpax/release-check/invoice-agent-v1-baseline.json'));
+  assert.equal(baseline.acceptedBy, 'local-demo-fixture');
   const locationSchema = schema.$defs.authority.properties.provenance.properties.location;
   const allowed = new Set(Object.keys(locationSchema.properties ?? {}));
   for (const authority of baseline.authorities) {
@@ -32,20 +46,25 @@ test('Phase 13 DSSE fixture carries and executes the complete published signatur
     'published DSSE public-key material is absent');
 });
 
-test('Phase 13 tracked workflow baseline and policy produce a clean checkout PASS', () => {
+test('Phase 13 tracked workflow uses only the explicit Invoice demo baseline', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avpax-sol13-action-'));
-  const result = spawnSync(process.execPath, [join(root, '.github/actions/avpax-release-gate/index.js')], {
-    cwd: root,
+  mkdirSync(join(dir, 'fixtures'), { recursive: true });
+  cpSync(join(root, 'fixtures', 'invoice-agent'), join(dir, 'fixtures', 'invoice-agent'), { recursive: true });
+  mkdirSync(join(dir, '.avpax', 'release-check'), { recursive: true });
+  for (const name of ['invoice-agent-v1-baseline.json', 'policy.json']) cpSync(join(root, '.avpax', 'release-check', name), join(dir, '.avpax', 'release-check', name));
+  const result = spawnSync(process.execPath, [join(root, '.github/actions/avpax-release-check/index.js')], {
+    cwd: dir,
     encoding: 'utf8',
     env: {
       ...process.env,
-      INPUT_BASELINE: '.avpax/release-assurance/baseline.json',
-      INPUT_POLICY: '.avpax/release-assurance/policy.json',
+      INPUT_TARGET: 'fixtures/invoice-agent/v1',
+      INPUT_BASELINE: '.avpax/release-check/invoice-agent-v1-baseline.json',
+      INPUT_POLICY: '.avpax/release-check/policy.json',
       INPUT_OUTPUT: join(dir, 'evidence'),
       GITHUB_OUTPUT: join(dir, 'github-output'),
       GITHUB_STEP_SUMMARY: join(dir, 'summary'),
     },
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /"verdict": "PASS"/);
+  assert.match(readFileSync(join(dir, 'github-output'), 'utf8'), /verdict=PASS/);
 });

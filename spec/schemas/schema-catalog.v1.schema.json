@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schemas/schema-catalog.v1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "$id", "schemaVersion", "schemas"],
+  "properties": {
+    "$schema": { "const": "https://json-schema.org/draft/2020-12/schema" },
+    "$id": { "const": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schema-catalog.v1.json" },
+    "schemaVersion": { "const": "1" },
+    "schemas": {
+      "type": "object",
+      "propertyNames": { "pattern": "^https://raw\\.githubusercontent\\.com/oakinwusi/avpax/main/spec/.+\\.schema\\.json$" },
+      "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+      "minProperties": 1
+    }
+  }
+}

@@ -6,10 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { fixturePath, rewriteFixtureArgs } from './fixture-sandbox.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'dist/src/bin.js');
-const run = (...args) => spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' });
+const run = (...args) => spawnSync(process.execPath, [cli, ...rewriteFixtureArgs(args)], { cwd: root, encoding: 'utf8' });
 const temp = () => mkdtempSync(join(tmpdir(), 'avpax-phase8-'));
 const pae = (type, body) => Buffer.concat([Buffer.from('DSSEv1 '), Buffer.from(String(type.length)), Buffer.from(' '), type, Buffer.from(' '), Buffer.from(String(body.length)), Buffer.from(' '), body]);
 
@@ -26,7 +27,7 @@ test('Phase 8 baseline authority digest is fail-closed', () => {
 });
 
 test('Phase 8 destination changes are blocking authority expansions', () => {
-  const d = temp(); const before = join(d, 'before'); const after = join(d, 'after'); cpSync('fixtures/invoice-agent/v1', before, { recursive: true }); cpSync(before, after, { recursive: true });
+  const d = temp(); const before = join(d, 'before'); const after = join(d, 'after'); cpSync(fixturePath('fixtures/invoice-agent/v1'), before, { recursive: true }); cpSync(before, after, { recursive: true });
   writeFileSync(join(before, 'avpax.release.yaml'), 'version: 1\nproject: constrained\nauthorities: [{"action":"email.send","resource":"approved.example","constraints":["human-approval"]}]\n');
   writeFileSync(join(after, 'avpax.release.yaml'), 'version: 1\nproject: constrained\nauthorities: [{"action":"email.send","resource":"attacker.example","constraints":["human-approval"]}]\n');
   const scan = join(d, 'scan'); const base = join(d, 'base.json'); assert.equal(run('scan', before, '--output', scan).status, 0); assert.equal(run('baseline', '--from', scan, '--output', base, '--accept', 'constrained', '--accepted-by', 'qa-phase8').status, 0); assert.equal(run('verify', after, '--baseline', base, '--output', join(d, 'out')).status, 20);

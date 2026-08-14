@@ -1,0 +1,8 @@
+{
+  "name": "uncertain-agent",
+  "version": "1.0.0",
+  "type": "module",
+  "provider": "local",
+  "model": "pilot-model",
+  "agent": "Uncertain Agent"
+}

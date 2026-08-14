@@ -1,17 +1,69 @@
-name: AVPax release gate
+name: AVPax release check
+
 on:
   pull_request:
   push:
+    branches: [main]
     tags: ['v*']
+
 permissions:
   contents: read
+
 jobs:
-  release-gate:
+  checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - uses: ./.github/actions/avpax-release-gate
-        with: {target: fixtures/invoice-agent/v1, baseline: .avpax/release-assurance/invoice-agent-v1-baseline.json, policy: .avpax/release-assurance/policy.json, output: release-evidence, review-behavior: fail}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Node 24
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Build deterministic CLI and Action bundle
+        run: npm run build
+      - name: Run complete test suite
+        run: npm test
+      - name: Validate package contents
+        run: npm run package:validate
+      - name: Validate onboarding documentation
+        run: npm run validate:docs
+      - name: Validate pilot kit and local-only claims
+        run: npm run validate:pilot
+      - name: Regenerate and validate deterministic launch kit
+        run: |
+          npm run generate:launch-kit -- "$RUNNER_TEMP/avpax-launch-kit"
+          npm run validate:launch-kit -- "$RUNNER_TEMP/avpax-launch-kit"
+          diff -ru artifacts/launch/invoice-demo "$RUNNER_TEMP/avpax-launch-kit"
+      - name: Inspect packlist without publishing
+        run: |
+          mkdir -p "$RUNNER_TEMP/avpax-pack"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/avpax-pack"
+          npm run rehearse:onboarding -- "$RUNNER_TEMP/avpax-pack/avpax-0.1.0.tgz"
+          npm run rehearse:pilot -- "$RUNNER_TEMP/avpax-pack/avpax-0.1.0.tgz"
+      - name: Prepare the exact npm package release subject
+        run: npm run release:candidate -- "$RUNNER_TEMP/avpax-release-candidate"
+      - name: Confirm release remains blocked until human baseline acceptance
+        run: |
+          set +e
+          npm run release:verify
+          code=$?
+          test "$code" -eq 10
+      - name: Run the self-contained Action against the accepted Invoice fixture
+        id: avpax
+        uses: ./.github/actions/avpax-release-check
+        with:
+          target: fixtures/invoice-agent/v1
+          baseline: .avpax/release-check/invoice-agent-v1-baseline.json
+          policy: .avpax/release-check/policy.json
+          output: release-evidence
+          review-behavior: fail
+      - name: Upload release evidence
         if: always()
-        with: {name: avpax-release-evidence, path: release-evidence}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: avpax-release-evidence
+          path: release-evidence
+          if-no-files-found: warn

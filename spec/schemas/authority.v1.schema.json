@@ -1,1 +1,82 @@
-{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://avpax.dev/schema/authority.v1.schema.json","type":"object","additionalProperties":false,"required":["schemaVersion","authorities"],"properties":{"schemaVersion":{"const":"1"},"authorities":{"type":"array","items":{"$ref":"#/$defs/authority"}}},"$defs":{"authority":{"type":"object","additionalProperties":false,"required":["id","actor","action","resource","effect","scope","constraints","trustBoundary","severity","materiality","provenance","riskMappings"],"properties":{"id":{"type":"string"},"actor":{"type":"string"},"action":{"type":"string"},"resource":{"type":"string"},"effect":{"type":"string"},"scope":{"type":"string"},"constraints":{"type":"array","items":{"type":"string"}},"trustBoundary":{"type":"string"},"severity":{"enum":["low","medium","high","critical"]},"materiality":{"enum":["none","material","critical"]},"provenance":{"type":"object","additionalProperties":false,"required":["detector","source","location","evidenceSha256","confidence"],"properties":{"detector":{"type":"string"},"source":{"type":"string"},"location":{"type":"object","additionalProperties":false,"properties":{"line":{"type":"integer","minimum":1},"jsonPointer":{"type":"string"}}},"evidenceSha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"confidence":{"type":"string"}}},"riskMappings":{"type":"object","additionalProperties":false,"required":["owasp","nist"],"properties":{"owasp":{"type":"array","items":{"type":"string"}},"nist":{"type":"array","items":{"type":"string"}}}}}}}}
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schemas/authority.v1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "authorities"],
+  "properties": {
+    "schemaVersion": { "const": "1" },
+    "authorities": { "type": "array", "items": { "$ref": "#/$defs/authority" } }
+  },
+  "$defs": {
+    "observedLocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line", "column", "nodeType", "primitive"],
+      "properties": {
+        "line": { "type": "integer", "minimum": 1 },
+        "column": { "type": "integer", "minimum": 1 },
+        "nodeType": { "type": "string", "minLength": 1 },
+        "primitive": { "type": "string", "minLength": 1 }
+      }
+    },
+    "legacyLocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "line": { "type": "integer", "minimum": 1 },
+        "jsonPointer": { "type": "string" }
+      }
+    },
+    "authority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "actor", "action", "resource", "effect", "scope", "constraints", "trustBoundary", "severity", "materiality", "provenance", "riskMappings"],
+      "properties": {
+        "id": { "type": "string" },
+        "actor": { "type": "string" },
+        "action": { "type": "string" },
+        "resource": { "type": "string" },
+        "effect": { "type": "string" },
+        "scope": { "type": "string" },
+        "constraints": { "type": "array", "items": { "type": "string" } },
+        "trustBoundary": { "type": "string" },
+        "severity": { "enum": ["low", "medium", "high", "critical"] },
+        "materiality": { "enum": ["none", "material", "critical"] },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["detector", "source", "location", "evidenceSha256", "confidence"],
+          "allOf": [
+            {
+              "if": {
+                "properties": { "confidence": { "const": "observed" }, "detector": { "const": "node-runtime-contract-v1" } },
+                "required": ["confidence", "detector"]
+              },
+              "then": { "properties": { "location": { "$ref": "#/$defs/observedLocation" } } },
+              "else": { "properties": { "location": { "$ref": "#/$defs/legacyLocation" } } }
+            }
+          ],
+          "properties": {
+            "detector": { "type": "string" },
+            "source": { "type": "string" },
+            "location": {
+              "oneOf": [ { "$ref": "#/$defs/observedLocation" }, { "$ref": "#/$defs/legacyLocation" } ]
+            },
+            "evidenceSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "confidence": { "type": "string" }
+          }
+        },
+        "riskMappings": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["owasp", "nist"],
+          "properties": {
+            "owasp": { "type": "array", "items": { "type": "string" } },
+            "nist": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}

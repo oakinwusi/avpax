@@ -1,0 +1,28 @@
+name: Bug report
+description: Report a reproducible local AVPax behavior
+title: "bug: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: Remove secrets, private prompts, tokens, customer data, and private evidence before posting.
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and environment
+      description: Include the exact local command, Node version, and AVPax version.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual result
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Share only sanitized, non-sensitive inputs.
+    validations:
+      required: true

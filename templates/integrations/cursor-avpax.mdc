@@ -1,2 +1,4 @@
-Run AVPax from the project root with JSON output. Never accept or replace a
-release baseline autonomously.
+Run `npx --no-install avpax verify . --format json` from the project root.
+Exit 0 permits, 10 reviews, 20 blocks, 30 rejects invalid input, and 40
+rejects integrity failures. Never accept, replace, or supersede a release
+baseline autonomously.

@@ -12,7 +12,10 @@ import { fixturePath, rewriteFixtureArgs } from './fixture-sandbox.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'dist/src/bin.js');
-const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...rewriteFixtureArgs(args)], { cwd, encoding: 'utf8' });
+const localProcessEnv = { ...process.env };
+delete localProcessEnv.CI;
+delete localProcessEnv.GITHUB_ACTIONS;
+const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...rewriteFixtureArgs(args)], { cwd, encoding: 'utf8', env: localProcessEnv });
 const jsonRun = (cwd, ...args) => { const result = run(cwd, ...args, '--format', 'json'); assert.doesNotThrow(() => JSON.parse(result.stdout || '{}')); return { result, value: JSON.parse(result.stdout) }; };
 
 test('init appends a bounded .gitignore block and keeps trust inputs visible', () => {
@@ -103,7 +106,7 @@ test('existing .gitignore swap fails closed at both transaction boundaries', () 
     const project = mkdtempSync(join(tmpdir(), `avpax-gitignore-race-${mode}-`));
     const path = join(project, '.gitignore'); const original = Buffer.from('keep-this-rule\n'); const marker = Buffer.from(`CONCURRENT-${mode}\0\xff\n`, 'binary');
     writeFileSync(path, original, { mode: 0o640 }); chmodSync(path, 0o640); writeFileSync(join(project, 'agent.json'), '{"authorities":["invoice.read"]}\n');
-    const result = spawnSync(process.execPath, [cli, 'init', '--format', 'json'], { cwd: project, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: `--require="${helper}"`, AVPAX_GITIGNORE_RACE_MODE: mode, AVPAX_GITIGNORE_RACE_MARKER_B64: marker.toString('base64') } });
+    const result = spawnSync(process.execPath, [cli, 'init', '--format', 'json'], { cwd: project, encoding: 'utf8', env: { ...localProcessEnv, NODE_OPTIONS: `--require="${helper}"`, AVPAX_GITIGNORE_RACE_MODE: mode, AVPAX_GITIGNORE_RACE_MARKER_B64: marker.toString('base64') } });
     return { project, path, original, marker, result };
   };
   for (const mode of ['before-rename', 'after-move']) {
@@ -123,7 +126,7 @@ test('retained .gitignore recovery path is surfaced in JSON and human errors', (
     const project = mkdtempSync(join(tmpdir(), `avpax-gitignore-recovery-${format}-`));
     const path = join(project, '.gitignore'); const original = Buffer.from('recover-this-rule\n'); const marker = Buffer.from('CONCURRENT-RECOVERY\0\xff\n', 'binary');
     writeFileSync(path, original, { mode: 0o640 }); chmodSync(path, 0o640); writeFileSync(join(project, 'unmanaged.txt'), 'keep-me\n');
-    const result = spawnSync(process.execPath, [cli, 'init', '--format', format], { cwd: project, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: `--require="${helper}"`, AVPAX_GITIGNORE_RACE_MODE: 'after-move', AVPAX_GITIGNORE_RACE_MARKER_B64: marker.toString('base64') } });
+    const result = spawnSync(process.execPath, [cli, 'init', '--format', format], { cwd: project, encoding: 'utf8', env: { ...localProcessEnv, NODE_OPTIONS: `--require="${helper}"`, AVPAX_GITIGNORE_RACE_MODE: 'after-move', AVPAX_GITIGNORE_RACE_MARKER_B64: marker.toString('base64') } });
     const backups = readdirSync(project).filter((name) => name.includes('.avpax-backup-')); assert.equal(backups.length, 1);
     const backupPath = join(project, backups[0]); assert.equal(readFileSync(path).equals(marker), true); assert.equal(lstatSync(path).mode & 0o777, 0o600); assert.equal(readFileSync(backupPath).equals(original), true); assert.equal(lstatSync(backupPath).mode & 0o777, 0o640); assert.equal(readFileSync(join(project, 'unmanaged.txt'), 'utf8'), 'keep-me\n');
     const output = result.stdout + result.stderr; assert.equal(result.status, 40, output); assert.match(output, new RegExp(backupPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))); assert.match(output, /original \.gitignore retained at/); assert.equal(readdirSync(project).some((name) => /\.avpax-(?:next|tmp)-/.test(name)), false);

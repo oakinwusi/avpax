@@ -41,7 +41,7 @@ async function main() {
       try { value = JSON.parse(result.stdout); } catch { throw new Error(`malformed JSON result for ${args[0]}`); }
       return validateMachineResult(value, { command: args[0], project: temp, productionValidate: production.validateCliResult });
     };
-    const init = json(['init', '.', '--accepted-by', 'rehearsal:test-only']);
+    const init = json(['init', '.', '--allow-ci-init', '--accepted-by', 'rehearsal:test-only']);
     const baselinePath = join(temp, '.avpax', 'release-check', 'baseline.json');
     const baselineDigest = init.baselineDigest;
     const baselineBytes = readFileSync(baselinePath);

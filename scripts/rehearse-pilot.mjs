@@ -94,7 +94,7 @@ async function main() {
     const production = await import(pathToFileURL(join(packageRoot, 'dist/packages/release-core/src/cli.js')).href);
     if (!existsSync(cli) || !existsSync(action)) fail('packed CLI or Action is missing');
 
-    const init = jsonCommand(cli, project, ['init', '.', '--accepted-by', 'rehearsal:test-only'], 0, production.validateCliResult);
+    const init = jsonCommand(cli, project, ['init', '.', '--allow-ci-init', '--accepted-by', 'rehearsal:test-only'], 0, production.validateCliResult);
     const baselinePath = join(project, '.avpax', 'release-check', 'baseline.json');
     const baselineBytes = readFileSync(baselinePath);
     const baselineDigest = digest(baselineBytes);

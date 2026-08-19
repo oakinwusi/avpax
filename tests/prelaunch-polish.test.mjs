@@ -25,7 +25,7 @@ test('init appends a bounded .gitignore block and keeps trust inputs visible', (
   execFileSync('git', ['init', '--quiet', project]);
   for (const ignored of ['.avpax/release-check/runs/x', '.avpax/release-check/latest.json', '.avpax/keys/private.pem', 'release-evidence/x']) assert.equal(spawnSync('git', ['-C', project, 'check-ignore', '-q', '--', ignored]).status, 0, ignored);
   for (const visible of ['avpax.release.yaml', '.avpax/release-check/policy.json', '.avpax/release-check/baseline.json', '.github/actions/avpax-release-check/index.js', '.github/workflows/avpax-release-check.yml']) assert.notEqual(spawnSync('git', ['-C', project, 'check-ignore', '-q', '--', visible]).status, 0, visible);
-  const second = jsonRun(project, 'init'); assert.equal(second.result.status, 30); assert.equal(readFileSync(join(project, '.gitignore')).toString(), managed.toString());
+  const second = jsonRun(project, 'init'); assert.equal(second.result.status, 0); assert.ok(second.value.reasonCodes.includes('init.already-initialized')); assert.equal(readFileSync(join(project, '.gitignore')).toString(), managed.toString());
   const premanaged = mkdtempSync(join(tmpdir(), 'avpax-gitignore-premanaged-')); writeFileSync(join(premanaged, '.gitignore'), managed); const idempotent = jsonRun(premanaged, 'init'); assert.equal(idempotent.result.status, 0); assert.equal(readFileSync(join(premanaged, '.gitignore')).toString(), managed.toString());
 });
 
@@ -40,8 +40,8 @@ test('init rolls back managed files and .gitignore after a scan failure', () => 
 });
 
 test('human renderer is multiline and JSON remains one validated object', () => {
-  const project = mkdtempSync(join(tmpdir(), 'avpax-human-')); const init = run(project, 'init', '--format', 'human'); assert.equal(init.status, 0, init.stderr); assert.equal(init.stdout, ''); assert.match(init.stderr, /AVPax init — PASS \(exit 0\)/); assert.match(init.stderr, /✓ Configuration/); assert.match(init.stderr, /Evidence:/);
-  const machine = jsonRun(project, 'verify'); assert.equal(machine.result.status, 0); validateCliResult(machine.value); assert.equal(machine.result.stdout.trim().split('\n').filter(Boolean).length > 1, true); assert.equal(machine.result.stderr, '');
+  const project = mkdtempSync(join(tmpdir(), 'avpax-human-')); const init = run(project, 'init', '--format', 'human'); assert.equal(init.status, 0, init.stderr); assert.equal(init.stdout, ''); assert.match(init.stderr, /AVPax init — SUCCESS \(exit 0\)/); assert.match(init.stderr, /✓ Configuration/); assert.match(init.stderr, /Baseline trust: PROVISIONAL/); assert.match(init.stderr, /Evidence:/);
+  const machine = jsonRun(project, 'verify'); assert.equal(machine.result.status, 10); validateCliResult(machine.value); assert.equal(machine.value.baselineTrust, 'PROVISIONAL'); assert.equal(machine.result.stdout.trim().split('\n').filter(Boolean).length > 1, true); assert.equal(machine.result.stderr, '');
 });
 
 test('human verify summaries distinguish PASS and FAIL without changing exits', () => {
@@ -138,8 +138,9 @@ test('retained .gitignore recovery path is surfaced in JSON and human errors', (
 
 test('subject-bound offline attestation uses the evidence scan scope and detects changes', () => {
   const project = mkdtempSync(join(tmpdir(), 'avpax-subject-attestation-')); writeFileSync(join(project, 'agent.json'), '{"authorities":["invoice.read"]}\n');
-  const init = jsonRun(project, 'init', '--accepted-by', 'subject-qa'); assert.equal(init.result.status, 0, init.result.stderr);
+  const init = jsonRun(project, 'init'); assert.equal(init.result.status, 0, init.result.stderr);
   const keys = join(mkdtempSync(join(tmpdir(), 'avpax-subject-keys-')), 'keys'); const keygen = jsonRun(project, 'keygen', '--output-dir', keys, '--name', 'subject', '--passphrase', 'subject-pass'); assert.equal(keygen.result.status, 0, keygen.result.stderr);
+  const approval = jsonRun(project, 'approve', '--sign-key', join(keys, 'subject-private.pem'), '--passphrase', 'subject-pass', '--accepted-by', 'human:subject-qa', '--confirm', init.value.baselineDigest); assert.equal(approval.result.status, 0, approval.result.stderr);
   const evidence = mkdtempSync(join(tmpdir(), 'avpax-subject-evidence-')); const signed = jsonRun(project, 'verify', '.', '--output', evidence, '--sign-key', join(keys, 'subject-private.pem'), '--passphrase', 'subject-pass'); assert.equal(signed.result.status, 0, signed.result.stderr);
   const envelope = join(evidence, 'attestation.dsse.json'); const pub = join(keys, 'subject-public.pem');
   const valid = jsonRun(project, 'verify-attestation', envelope, '--public-key', pub, '--evidence', evidence, '--subject', project); assert.equal(valid.result.status, 0, valid.result.stderr);

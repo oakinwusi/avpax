@@ -108,10 +108,14 @@ test('canonical JSON rejects non-finite numbers and undefined', () => {
   assert.throws(() => canonicalJson({ value: undefined }));
 });
 
-test('init refuses to overwrite an existing configuration', () => {
+test('repeated init is a no-op and never overwrites the existing configuration', () => {
   const dir = temp();
   assert.equal(run(root, 'init', dir).status, 0);
-  assert.notEqual(run(root, 'init', dir).status, 0);
+  const config = readFileSync(join(dir, 'avpax.release.yaml'));
+  const repeated = run(root, 'init', dir, '--format', 'json');
+  assert.equal(repeated.status, 0, repeated.stderr);
+  assert.ok(JSON.parse(repeated.stdout).reasonCodes.includes('init.already-initialized'));
+  assert.equal(readFileSync(join(dir, 'avpax.release.yaml')).equals(config), true);
 });
 
 test('filesystem scan failure uses stable exit code 50', () => {

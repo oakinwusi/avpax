@@ -48,7 +48,16 @@
     "evidenceManifestDigest": {"$ref": "#/$defs/nullableDigest"},
     "requiredChecks": {"type": "array", "items": {"type": "string"}},
     "completedChecks": {"type": "array", "items": {"type": "string"}},
-    "limitations": {"type": "array", "items": {"$ref": "#/$defs/gap"}}
+    "limitations": {"type": "array", "items": {"$ref": "#/$defs/gap"}},
+    "baselineTrust": {"enum": ["PROVISIONAL", "APPROVED", "LEGACY_ASSERTED"]},
+    "approvalPath": {"type": "string"},
+    "approvalDigest": {"$ref": "#/$defs/nullableDigest"},
+    "approverKeyId": {"$ref": "#/$defs/nullableDigest"},
+    "acceptedBy": {"type": ["string", "null"], "minLength": 1},
+    "approvalMode": {"type": ["string", "null"], "enum": ["interactive-terminal", "noninteractive-explicit", null]},
+    "identityProof": {"type": ["string", "null"], "enum": ["key-possession-only", null]},
+    "humanPresenceVerified": {"type": ["boolean", "null"], "enum": [false, null]},
+    "trustedKeyPath": {"type": "string"}
   },
   "$defs": {
     "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},

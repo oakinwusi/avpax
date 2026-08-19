@@ -1,4 +1,4 @@
-import { assertSafePath, authorityCatalog, baselineFromEvidence, canonicalJson, createBaseline, createPolicy, diffAuthorities, diffSurfaces, EXIT, generateKeyPair, loadJson, loadYamlOrJson, makeEvidencePackage, policyDecision, safeWriteNoClobber, scanProject as rawScanProject, signEvidence, validateBaseline, validateBaselineCompatibility, validateConfig, validatePolicy, verifyAttestationFile, writeJson, writeJsonNoClobber } from './core.js';
+import { applyBaselineTrust, assertSafePath, authorityCatalog, baselineApprovalPublicKeyId, baselineFromEvidence, canonicalJson, createBaseline, createBaselineApprovalEnvelope, createPolicy, diffAuthorities, diffSurfaces, EXIT, generateKeyPair, loadJson, loadYamlOrJson, makeEvidencePackage, policyDecision, safeWriteNoClobber, scanProject as rawScanProject, signEvidence, validateBaseline, validateBaselineCompatibility, validateConfig, validatePolicy, verifyAttestationFile, verifyBaselineApprovalFile, writeJson, writeJsonNoClobber } from './core.js';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, lstatSync, chmodSync, readdirSync, rmdirSync, linkSync } from 'node:fs';
 import { dirname, join, resolve, relative as pathRelative } from 'node:path';
 import { homedir } from 'node:os';
@@ -8,7 +8,8 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 const allowed = {
     init: ['help', 'accepted-by', 'allow-ci-init', 'format'], scan: ['output', 'config', 'policy', 'format', 'help'], baseline: ['from', 'output', 'accept', 'accepted-by', 'supersede', 'format', 'help'],
-    diff: ['baseline', 'candidate', 'output', 'format', 'help'], verify: ['baseline', 'policy', 'config', 'output', 'sign-key', 'signing-key', 'passphrase', 'no-sign', 'format', 'help'],
+    approve: ['baseline', 'output', 'trusted-key', 'sign-key', 'accepted-by', 'accept', 'passphrase', 'confirm', 'supersede', 'format', 'help'],
+    diff: ['baseline', 'candidate', 'output', 'format', 'help'], verify: ['baseline', 'approval', 'approval-key', 'policy', 'config', 'output', 'sign-key', 'signing-key', 'passphrase', 'no-sign', 'format', 'help'],
     keygen: ['name', 'output-dir', 'output', 'passphrase', 'format', 'help'], 'verify-attestation': ['public-key', 'evidence', 'subject', 'format', 'help'], standards: ['format', 'help'],
 };
 const booleanFlags = new Set(['help', 'no-sign', 'allow-ci-init']);
@@ -46,12 +47,12 @@ function rejectGrammar(command, flags) { for (const [key, value] of Object.entri
 } if (command === 'verify' && flags['sign-key'] !== undefined && flags['signing-key'] !== undefined)
     throw Object.assign(new Error('use only one of --sign-key or --signing-key'), { exitCode: EXIT.INVALID }); if (command === 'verify' && flags['no-sign'] === true && (flags['sign-key'] !== undefined || flags['signing-key'] !== undefined))
     throw Object.assign(new Error('--no-sign cannot be combined with a signing key'), { exitCode: EXIT.INVALID }); }
-function validatePositionals(command, positional) { const max = { init: 1, scan: 1, baseline: 0, diff: 0, verify: 1, keygen: 0, 'verify-attestation': 1, standards: 0 }; const expected = max[command]; if (expected === undefined)
+function validatePositionals(command, positional) { const max = { init: 1, scan: 1, baseline: 0, approve: 1, diff: 0, verify: 1, keygen: 0, 'verify-attestation': 1, standards: 0 }; const expected = max[command]; if (expected === undefined)
     return; if (command === 'verify-attestation' ? positional.length !== 1 : positional.length > expected)
     throw Object.assign(new Error(`invalid positional arguments for ${command}`), { exitCode: EXIT.INVALID }); }
 function validateFormat(flags) { if (flags.format !== undefined && !['json', 'human', 'auto'].includes(textFlag(flags, 'format') ?? ''))
     throw Object.assign(new Error('--format must be human, json, or auto'), { exitCode: EXIT.INVALID }); }
-function usage(command) { const text = { init: 'avpax init [path] [--accepted-by <assertion>] [--allow-ci-init] [--format human|json|auto]', scan: 'avpax scan [path] --output <dir> [--config <file>] [--policy <file>] [--format human|json|auto]', baseline: 'avpax baseline --from <evidence-dir> --output <file> --accept <label> --accepted-by <assertion> [--supersede <sha256>]', diff: 'avpax diff --baseline <file> --candidate <evidence-dir> [--output <file>]', verify: 'avpax verify [path] --baseline <file> --policy <file> --output <dir> [--sign-key <file>] [--no-sign] [--format human|json|auto]', keygen: 'avpax keygen --name <name> [--output-dir <dir>] [--passphrase <value>]', 'verify-attestation': 'avpax verify-attestation <envelope> --public-key <file>... --evidence <dir> [--subject <path>]', standards: 'avpax standards [--format human|json|auto]' }; console.log(command ? `${text[command] ?? `avpax ${command}`}\n` : 'AVPax — deterministic AI release checks for AI-generated applications\n\nCommands: init scan baseline verify diff keygen verify-attestation standards\n'); }
+function usage(command) { const text = { init: 'avpax init [path] [--format human|json|auto]', scan: 'avpax scan [path] --output <dir> [--config <file>] [--policy <file>] [--format human|json|auto]', baseline: 'avpax baseline --from <evidence-dir> --output <file> --accept <label> --accepted-by <proposer> [--supersede <sha256>]', approve: 'avpax approve [path] [--accepted-by <human>] [--accept <label>] [--sign-key <file>] [--confirm <baseline-sha256>] [--supersede <approval-sha256>]', diff: 'avpax diff --baseline <file> --candidate <evidence-dir> [--output <file>]', verify: 'avpax verify [path] --baseline <file> --policy <file> --output <dir> [--approval <file>] [--approval-key <file>] [--sign-key <file>] [--no-sign] [--format human|json|auto]', keygen: 'avpax keygen --name <name> [--output-dir <dir>] [--passphrase <value>]', 'verify-attestation': 'avpax verify-attestation <envelope> --public-key <file>... --evidence <dir> [--subject <path>]', standards: 'avpax standards [--format human|json|auto]' }; console.log(command ? `${text[command] ?? `avpax ${command}`}\n` : 'AVPax — deterministic AI release checks for AI-generated applications\n\nCommands: init scan baseline approve verify diff keygen verify-attestation standards\n'); }
 function projectArg(a) { return resolve(a.positional[0] ?? '.'); }
 function outputArg(a, project) { return resolve(textFlag(a.flags, 'output', `${project}/.avpax/release-check/run`)); }
 const GITIGNORE_BEGIN = '# >>> AVPax generated state v1 (managed by avpax init) >>>';
@@ -306,7 +307,7 @@ function resultEnvelope(value, command) {
     const evidence = raw.evidence && typeof raw.evidence === 'object' ? { runId: raw.evidence.runId ?? null, path: stable(raw.evidence.path), manifestDigest: raw.evidence.manifestDigest ?? null, attestationPath: stable(raw.evidence.attestationPath) } : { runId: null, path: null, manifestDigest: null, attestationPath: null };
     return { ...raw, output: stable(raw.output), schemaVersion: 1, command, outcome, exitCode: code, reasonCodes: Array.isArray(raw.reasonCodes) ? raw.reasonCodes : [], summary: typeof raw.summary === 'string' ? raw.summary : `${command} completed`, nextAction: typeof raw.nextAction === 'string' ? raw.nextAction : (outcome === 'PASS' || outcome === 'SUCCESS' ? 'No action required.' : 'Inspect the evidence and resolve the reported findings before release.'), project: typeof raw.project === 'string' ? raw.project : null, releaseDigest: typeof raw.releaseDigest === 'string' ? raw.releaseDigest : null, baselineDigest: typeof raw.baselineDigest === 'string' ? raw.baselineDigest : null, coverage, changes, evidence };
 }
-const RESULT_FIELDS = new Set(['schemaVersion', 'command', 'outcome', 'exitCode', 'reasonCodes', 'summary', 'nextAction', 'project', 'releaseDigest', 'baselineDigest', 'coverage', 'changes', 'evidence', 'verdict', 'output', 'baselinePath', 'outputDir', 'fingerprint', 'standards', 'retrieved', 'localCatalogVersion', 'localArtifacts', 'localArtifactDigestManifest', 'localArtifactDigests', 'catalogDigests', 'data', 'surfaceChanges', 'surfaceSummary', 'changesDetail', 'reason', 'valid', 'baselineReleaseDigest', 'checkedAt', 'policyDigest', 'configDigest', 'authorityDigest', 'surfaceDigest', 'changesDigest', 'checksDigest', 'bomDigest', 'evidenceManifestDigest', 'requiredChecks', 'completedChecks', 'limitations']);
+const RESULT_FIELDS = new Set(['schemaVersion', 'command', 'outcome', 'exitCode', 'reasonCodes', 'summary', 'nextAction', 'project', 'releaseDigest', 'baselineDigest', 'coverage', 'changes', 'evidence', 'verdict', 'output', 'baselinePath', 'outputDir', 'fingerprint', 'standards', 'retrieved', 'localCatalogVersion', 'localArtifacts', 'localArtifactDigestManifest', 'localArtifactDigests', 'catalogDigests', 'data', 'surfaceChanges', 'surfaceSummary', 'changesDetail', 'reason', 'valid', 'baselineReleaseDigest', 'checkedAt', 'policyDigest', 'configDigest', 'authorityDigest', 'surfaceDigest', 'changesDigest', 'checksDigest', 'bomDigest', 'evidenceManifestDigest', 'requiredChecks', 'completedChecks', 'limitations', 'baselineTrust', 'approvalPath', 'approvalDigest', 'approverKeyId', 'acceptedBy', 'approvalMode', 'identityProof', 'humanPresenceVerified', 'trustedKeyPath']);
 const DIGEST = /^[0-9a-f]{64}$/;
 function closedObject(value, fields, required, label) { if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error(`invalid ${label}`); for (const key of Object.keys(value))
@@ -373,11 +374,24 @@ export function validateCliResult(value) {
     optionalDigest(value.evidence.manifestDigest, 'evidence.manifestDigest');
     if (value.verdict !== undefined && !['PASS', 'REVIEW', 'FAIL'].includes(value.verdict))
         throw new Error('invalid verdict');
-    for (const key of ['output', 'baselinePath', 'outputDir', 'fingerprint', 'retrieved', 'localCatalogVersion', 'localArtifactDigestManifest', 'reason', 'checkedAt'])
+    for (const key of ['output', 'baselinePath', 'outputDir', 'fingerprint', 'retrieved', 'localCatalogVersion', 'localArtifactDigestManifest', 'reason', 'checkedAt', 'approvalPath', 'trustedKeyPath'])
         if (value[key] !== undefined && typeof value[key] !== 'string' && !(key === 'output' && value[key] === null))
             throw new Error(`invalid ${key}`);
     if (value.valid !== undefined && typeof value.valid !== 'boolean')
         throw new Error('invalid valid');
+    if (value.baselineTrust !== undefined && !['PROVISIONAL', 'APPROVED', 'LEGACY_ASSERTED'].includes(value.baselineTrust))
+        throw new Error('invalid baselineTrust');
+    for (const key of ['approvalDigest', 'approverKeyId'])
+        if (value[key] !== undefined)
+            optionalDigest(value[key], key);
+    if (value.acceptedBy !== undefined && value.acceptedBy !== null && (typeof value.acceptedBy !== 'string' || !value.acceptedBy.trim()))
+        throw new Error('invalid acceptedBy');
+    if (value.approvalMode !== undefined && value.approvalMode !== null && !['interactive-terminal', 'noninteractive-explicit'].includes(value.approvalMode))
+        throw new Error('invalid approvalMode');
+    if (value.identityProof !== undefined && value.identityProof !== null && value.identityProof !== 'key-possession-only')
+        throw new Error('invalid identityProof');
+    if (value.humanPresenceVerified !== undefined && value.humanPresenceVerified !== null && value.humanPresenceVerified !== false)
+        throw new Error('invalid humanPresenceVerified');
     if (value.standards !== undefined) {
         if (!Array.isArray(value.standards))
             throw new Error('invalid standards');
@@ -442,16 +456,19 @@ export function renderHuman(result, detail = '') {
     const release = humanPath(result.releaseDigest);
     const baseline = humanPath(result.baselineDigest);
     if (result.command === 'init') {
-        lines.push('✓ Configuration, policy, first baseline, Action, and workflow prepared');
+        if (result.reasonCodes?.includes('init.already-initialized'))
+            lines.push('✓ AVPax is already initialized; no files changed');
+        else
+            lines.push('✓ Configuration, policy, provisional baseline, Action, and workflow prepared');
         lines.push('✓ Generated runs, pointers, local keys, and release evidence are covered by .gitignore');
         if (result.coverage?.complete)
             lines.push('✓ Initial static discovery completed with complete coverage');
         else
             lines.push(`! Initial discovery requires review (${result.coverage?.gapCount ?? 0} coverage gap(s))`);
         if (baseline)
-            lines.push(`✓ Accepted baseline recorded: ${baseline}`);
-        if (detail.includes('local-operator-unverified'))
-            lines.push('! Accepted-by: local-operator-unverified (unauthenticated local assertion)');
+            lines.push(`✓ Reference baseline recorded: ${baseline}`);
+        if (result.baselineTrust === 'PROVISIONAL')
+            lines.push('! Baseline trust: PROVISIONAL; a trusted-key signature is required before release PASS');
     }
     else if (result.command === 'scan') {
         lines.push('✓ Deterministic static scan completed');
@@ -469,13 +486,28 @@ export function renderHuman(result, detail = '') {
             lines.push('! Release check requires human review before deployment');
         else if (result.exitCode === EXIT.FAIL)
             lines.push('✗ Release check FAIL; policy gate blocked this candidate');
+        if (result.baselineTrust)
+            lines.push(`Baseline trust: ${result.baselineTrust}`);
+    }
+    else if (result.command === 'approve') {
+        lines.push('✓ The exact baseline digest was approved with a protected Ed25519 key');
+        if (result.acceptedBy)
+            lines.push(`Signer label (self-asserted): ${result.acceptedBy}`);
+        if (result.approverKeyId)
+            lines.push(`Approver key: ${result.approverKeyId}`);
+        if (result.approvalMode)
+            lines.push(`Approval input mode: ${result.approvalMode}`);
+        if (result.identityProof)
+            lines.push('Identity proof: key possession only');
+        if (result.humanPresenceVerified === false)
+            lines.push('Human presence verified: no');
     }
     else if (result.command === 'diff') {
         lines.push('✓ Baseline/candidate comparison completed');
         lines.push('! Diff is informational; its process result remains PASS/0 even when findings are critical');
     }
     else if (result.command === 'baseline')
-        lines.push('✓ Explicit acceptance record written');
+        lines.push('✓ Reference baseline written; trusted-key approval remains a separate step');
     else if (result.command === 'keygen')
         lines.push('✓ Encrypted local signing key pair generated');
     else if (result.command === 'verify-attestation')
@@ -542,6 +574,78 @@ async function passphrase(value) { if (value)
 finally {
     rl.close();
 } }
+const APPROVAL_REQUIREMENT = { schemaVersion: 1, required: true, mechanism: 'signed-ed25519-dsse-v1' };
+const approvalRequirementPath = (project) => resolve(project, '.avpax/release-check/baseline-approval-required.json');
+const defaultApprovalPath = (baselinePath) => resolve(dirname(baselinePath), 'baseline.approval.dsse.json');
+const defaultTrustedKeyPath = (baselinePath) => resolve(dirname(baselinePath), 'trusted-approver.pem');
+function validateApprovalRequirement(path) {
+    assertSafePath(path);
+    const value = loadJson(path);
+    const keys = Object.keys(value ?? {}).sort();
+    if (canonicalJson(keys) !== canonicalJson(['mechanism', 'required', 'schemaVersion']) || value.schemaVersion !== 1 || value.required !== true || value.mechanism !== 'signed-ed25519-dsse-v1')
+        throw Object.assign(new Error('invalid baseline approval requirement'), { exitCode: EXIT.INTEGRITY });
+}
+function assessBaselineTrust(project, baselinePath, requestedApproval, requestedKey) {
+    const approvalPath = resolve(requestedApproval ?? defaultApprovalPath(baselinePath));
+    const trustedKeyPath = resolve(requestedKey ?? defaultTrustedKeyPath(baselinePath));
+    assertSafePath(approvalPath);
+    assertSafePath(trustedKeyPath);
+    const requirement = approvalRequirementPath(project);
+    const baseline = loadJson(baselinePath);
+    validateBaseline(baseline);
+    const signedMode = baseline.trustMode === 'signed-approval-v1' || existsSync(requirement);
+    if (!signedMode)
+        return { baselineTrust: 'LEGACY_ASSERTED', approvalPath, trustedKeyPath, approvalDigest: null, approverKeyId: null, acceptedBy: null, approvalMode: null, identityProof: null, humanPresenceVerified: null };
+    if (existsSync(requirement))
+        validateApprovalRequirement(requirement);
+    if (!existsSync(approvalPath) || !existsSync(trustedKeyPath))
+        return { baselineTrust: 'PROVISIONAL', reasonCode: 'baseline.approval-required', approvalPath, trustedKeyPath, approvalDigest: null, approverKeyId: null, acceptedBy: null, approvalMode: null, identityProof: null, humanPresenceVerified: null };
+    const verified = verifyBaselineApprovalFile(approvalPath, baselinePath, trustedKeyPath);
+    if (!verified.valid)
+        throw Object.assign(new Error(`baseline approval integrity failure: ${verified.reason ?? 'unknown reason'}`), { exitCode: EXIT.INTEGRITY });
+    if (!verified.bound)
+        return { baselineTrust: 'PROVISIONAL', reasonCode: 'baseline.approval-stale', approvalPath, trustedKeyPath, approvalDigest: verified.approvalDigest ?? null, approverKeyId: verified.approverKeyId ?? null, acceptedBy: verified.acceptedBy ?? null, approvalMode: verified.approvalMode ?? null, identityProof: verified.identityProof ?? null, humanPresenceVerified: verified.humanPresenceVerified ?? null };
+    return { baselineTrust: 'APPROVED', approvalPath, trustedKeyPath, approvalDigest: verified.approvalDigest ?? null, approverKeyId: verified.approverKeyId ?? null, acceptedBy: verified.acceptedBy ?? null, approvalMode: verified.approvalMode ?? null, identityProof: verified.identityProof ?? null, humanPresenceVerified: verified.humanPresenceVerified ?? null, approvalEnvelope: loadJson(approvalPath) };
+}
+async function explicitApproverLabel(flags) {
+    const supplied = textFlag(flags, 'accepted-by') ?? process.env.AVPAX_APPROVER;
+    if (supplied?.trim())
+        return supplied.trim();
+    if (!process.stdin.isTTY)
+        throw Object.assign(new Error('approve requires --accepted-by <label> in non-interactive use'), { exitCode: EXIT.INVALID });
+    const rl = createInterface({ input: process.stdin, output: process.stderr });
+    try {
+        const answer = (await rl.question('Approver label (self-asserted): ')).trim();
+        if (!answer)
+            throw Object.assign(new Error('an approver label is required'), { exitCode: EXIT.INVALID });
+        return answer;
+    }
+    finally {
+        rl.close();
+    }
+}
+async function confirmExactBaseline(flags, baseline, digest) {
+    const supplied = textFlag(flags, 'confirm');
+    if (supplied !== undefined) {
+        if (supplied !== digest)
+            throw Object.assign(new Error('--confirm must equal the exact baseline SHA-256'), { exitCode: EXIT.INTEGRITY });
+        return 'noninteractive-explicit';
+    }
+    if (!process.stdin.isTTY)
+        throw Object.assign(new Error(`approve requires --confirm ${digest} in non-interactive use`), { exitCode: EXIT.INVALID });
+    process.stderr.write(`\nBaseline approval review\n\nSHA-256: ${digest}\nRelease: ${baseline.releaseDigest}\nAuthorities (${baseline.authorities.length}):\n${baseline.authorities.map((authority) => `- ${authority.action} (${authority.effect}, ${authority.severity})`).join('\n') || '- none'}\n\n`);
+    const expected = `APPROVE ${digest.slice(0, 12)}`;
+    const rl = createInterface({ input: process.stdin, output: process.stderr });
+    try {
+        const answer = (await rl.question(`Type ${expected}: `)).trim();
+        if (answer !== expected)
+            throw Object.assign(new Error('baseline approval was not confirmed'), { exitCode: EXIT.INVALID });
+    }
+    finally {
+        rl.close();
+    }
+    return 'interactive-terminal';
+}
 export async function runCli(argv) {
     const a = args(argv);
     const command = a.positional.shift();
@@ -565,24 +669,34 @@ export async function runCli(argv) {
     if (command === 'init') {
         const project = projectArg(a);
         assertSafePath(project);
-        const explicitAcceptedBy = textFlag(a.flags, 'accepted-by') ?? process.env.AVPAX_ACCEPTED_BY;
-        if ((process.env.CI || process.env.GITHUB_ACTIONS) && (a.flags['allow-ci-init'] !== true || !explicitAcceptedBy))
-            throw Object.assign(new Error('init is disabled in CI; use --allow-ci-init with explicit --accepted-by'), { exitCode: EXIT.INVALID });
-        const acceptedBy = explicitAcceptedBy ?? 'local-operator-unverified';
+        if (a.flags['accepted-by'] !== undefined || process.env.AVPAX_ACCEPTED_BY)
+            throw Object.assign(new Error('init creates a provisional baseline and cannot approve it; run init without --accepted-by, then use avpax approve after human review'), { exitCode: EXIT.INVALID });
         const avpax = resolve(project, '.avpax/release-check');
         const configPath = resolve(project, 'avpax.release.yaml');
         const policyPath = resolve(avpax, 'policy.json');
         const examplePath = resolve(avpax, 'baseline.example.json');
         const baselinePath = resolve(avpax, 'baseline.json');
+        const approvalRequirement = approvalRequirementPath(project);
         const actionTarget = resolve(project, '.github/actions/avpax-release-check');
         const workflow = resolve(project, '.github/workflows/avpax-release-check.yml');
         const pointerPaths = ['latest.json', 'latest-attempt.json', 'latest-pass.json', 'latest-successful.json'].map((name) => resolve(avpax, name));
-        const gitignoreTx = prepareGitignore(project);
-        for (const p of [configPath, policyPath, examplePath, baselinePath, actionTarget, workflow, ...pointerPaths]) {
-            assertSafePath(p);
-            if (existsSync(p))
-                throw Object.assign(new Error(`init target already exists; refusing overwrite: ${p}`), { exitCode: EXIT.INVALID });
+        const establishedTargets = [configPath, policyPath, examplePath, baselinePath, actionTarget, workflow];
+        const present = establishedTargets.filter(existsSync);
+        if (present.length === establishedTargets.length) {
+            validateConfig(loadYamlOrJson(configPath));
+            validatePolicy(loadJson(policyPath));
+            const baseline = loadJson(baselinePath);
+            validateBaseline(baseline);
+            const trust = assessBaselineTrust(project, baselinePath);
+            const digest = createHash('sha256').update(readFileSync(baselinePath)).digest('hex');
+            emit({ command, outcome: 'SUCCESS', exitCode: EXIT.PASS, reasonCodes: ['init.already-initialized'], summary: 'AVPax is already initialized; no files changed', nextAction: trust.baselineTrust === 'PROVISIONAL' ? 'Review the baseline, then run avpax approve.' : 'Run avpax verify.', project, releaseDigest: baseline.releaseDigest, baselineDigest: digest, baselineTrust: trust.baselineTrust, approvalPath: pathRelative(project, trust.approvalPath).replaceAll('\\', '/'), approvalDigest: trust.approvalDigest ?? null, approverKeyId: trust.approverKeyId ?? null, acceptedBy: trust.acceptedBy ?? null, approvalMode: trust.approvalMode ?? null, identityProof: trust.identityProof ?? null, humanPresenceVerified: trust.humanPresenceVerified ?? null, trustedKeyPath: pathRelative(project, trust.trustedKeyPath).replaceAll('\\', '/'), coverage: { complete: true, gapCount: 0 }, changes: { critical: 0, material: 0, total: 0 } }, 'AVPax is already initialized; no files changed', a.flags, command);
+            return;
         }
+        if (present.length > 0 || existsSync(approvalRequirement))
+            throw Object.assign(new Error(`partial or conflicting AVPax initialization; refusing changes: ${present[0] ?? approvalRequirement}`), { exitCode: EXIT.INVALID });
+        const gitignoreTx = prepareGitignore(project);
+        for (const p of [configPath, policyPath, examplePath, baselinePath, approvalRequirement, actionTarget, workflow, ...pointerPaths])
+            assertSafePath(p);
         const configText = `version: 1\nproject: ${JSON.stringify(a.positional[1] ?? 'ai-application')}\ninclude:\n  - .\nexclude:\n  - .git\n  - node_modules\n  - .github/actions/avpax-release-check\n  - .github/workflows\npolicy:\n  denyCriticalExpansion: true\n  denyMaterialExpansion: true\n  reviewUnknown: true\n`;
         const actionSource = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../.github/actions/avpax-release-check');
         const workflowText = 'name: AVPax release check\n\non: [push, pull_request]\n\npermissions:\n  contents: read\n\njobs:\n  avpax:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n      - id: avpax\n        uses: ./.github/actions/avpax-release-check\n        with:\n          target: .\n          baseline: .avpax/release-check/baseline.json\n          policy: .avpax/release-check/policy.json\n          output: release-evidence\n          review-behavior: fail\n      - if: always()\n        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n        with:\n          name: avpax-release-evidence\n          path: release-evidence\n          if-no-files-found: warn\n';
@@ -597,8 +711,10 @@ export async function runCli(argv) {
             recordOwned(configPath, owned);
             writeJsonNoClobber(policyPath, createPolicy());
             recordOwned(policyPath, owned);
-            writeJsonNoClobber(examplePath, { schemaVersion: '1', note: 'Create with avpax baseline --from <evidence> --output <file> --accept <label> --accepted-by <assertion>' });
+            writeJsonNoClobber(examplePath, { schemaVersion: '1', note: 'Create a reference with avpax baseline, then approve the exact digest separately with avpax approve.' });
             recordOwned(examplePath, owned);
+            writeJsonNoClobber(approvalRequirement, APPROVAL_REQUIREMENT);
+            recordOwned(approvalRequirement, owned);
             if (existsSync(actionSource))
                 copyTreeNoClobber(actionSource, actionTarget, owned);
             safeWriteNoClobber(workflow, workflowText, 0o644);
@@ -609,23 +725,24 @@ export async function runCli(argv) {
             const policy = createPolicy();
             const initial = ignoreManagedCoverageGaps(scanProject(project, config));
             const initialOut = uniqueRun(project, initial.release.releaseDigest, (path) => recordOwned(path, owned));
-            const initialEvidence = makeEvidencePackage(initial, initialOut, config, policy, { verdict: initial.coverage.complete ? 'PASS' : 'REVIEW', reasonCodes: initial.coverage.complete ? ['init.baseline-created'] : ['coverage.incomplete'] }, undefined, undefined, { noClobber: true, onCreate: (path) => recordOwned(path, owned) });
+            const initialPolicyDecision = { schemaVersion: '1', verdict: initial.coverage.complete ? 'PASS' : 'REVIEW', reasonCodes: initial.coverage.complete ? ['gate.clean'] : ['coverage.incomplete'], exitCode: initial.coverage.complete ? EXIT.PASS : EXIT.REVIEW, baselineReleaseDigest: null, checkedAt: 'deterministic', coverage: initial.coverage.complete ? 'complete' : 'incomplete' };
+            const initialDecision = applyBaselineTrust(initialPolicyDecision, { baselineTrust: 'PROVISIONAL', reasonCode: 'baseline.approval-required' });
+            const initialEvidence = makeEvidencePackage(initial, initialOut, config, policy, initialDecision, undefined, undefined, { noClobber: true, onCreate: (path) => recordOwned(path, owned) });
             const baseline = baselineFromEvidence(initialEvidence.output);
-            baseline.acceptanceLabel = 'initial-baseline-via-init';
-            createBaseline(baseline, baselinePath, acceptedBy, null, true);
+            baseline.acceptanceLabel = 'provisional-initial-baseline';
+            baseline.trustMode = 'signed-approval-v1';
+            createBaseline(baseline, baselinePath, 'provisional:init', null, true);
             recordOwned(baselinePath, owned);
             const digest = createHash('sha256').update(readFileSync(baselinePath)).digest('hex');
             const evidenceInfo = { runId: initialEvidence.output.split('/').pop(), path: initialEvidence.output, manifestDigest: loadJson(join(initialEvidence.output, 'evidence-manifest.json')).manifestDigest, attestationPath: null };
-            updatePointer(project, 'latest.json', initialEvidence.output, initial.release, true, (path) => recordOwned(path, owned));
-            updatePointer(project, 'latest-attempt.json', initialEvidence.output, initial.release, true, (path) => recordOwned(path, owned));
-            if (initial.coverage.complete) {
-                updatePointer(project, 'latest-pass.json', initialEvidence.output, initial.release, true, (path) => recordOwned(path, owned));
-                updatePointer(project, 'latest-successful.json', initialEvidence.output, initial.release, true, (path) => recordOwned(path, owned));
-            }
-            const result = emit({ command: 'init', outcome: initial.coverage.complete ? 'PASS' : 'REVIEW', exitCode: initial.coverage.complete ? EXIT.PASS : EXIT.REVIEW, reasonCodes: initial.coverage.complete ? ['init.baseline-created'] : ['coverage.incomplete'], summary: `Initialized AVPax in ${project}`, project, releaseDigest: initial.release.releaseDigest, baselineDigest: digest, coverage: { complete: initial.coverage.complete, gapCount: initial.coverage.gaps.length }, changes: { critical: 0, material: 0, total: 0 }, evidence: evidenceInfo }, `Initialized AVPax in ${project}; baseline accepted by ${acceptedBy}`, a.flags, command);
+            const pointer = (name) => { const path = resolve(avpax, name); if (existsSync(path))
+                updatePointer(project, name, initialEvidence.output, initial.release);
+            else
+                updatePointer(project, name, initialEvidence.output, initial.release, true, (created) => recordOwned(created, owned)); };
+            pointer('latest.json');
+            pointer('latest-attempt.json');
+            emit({ command, outcome: 'SUCCESS', exitCode: EXIT.PASS, reasonCodes: ['init.provisional-baseline-created', ...(initial.coverage.complete ? [] : ['coverage.incomplete'])], summary: `Initialized AVPax with a provisional baseline in ${project}`, nextAction: 'Review the baseline, then run avpax approve. Agents and CI may run verify, but the release gate remains REVIEW until approval.', project, releaseDigest: initial.release.releaseDigest, baselineDigest: digest, baselineTrust: 'PROVISIONAL', approvalPath: pathRelative(project, defaultApprovalPath(baselinePath)).replaceAll('\\', '/'), approvalDigest: null, approverKeyId: null, acceptedBy: null, trustedKeyPath: pathRelative(project, defaultTrustedKeyPath(baselinePath)).replaceAll('\\', '/'), coverage: { complete: initial.coverage.complete, gapCount: initial.coverage.gaps.length }, changes: { critical: 0, material: 0, total: 0 }, evidence: evidenceInfo }, `Initialized AVPax in ${project} with a provisional baseline`, a.flags, command);
             finalizeGitignore(gitignoreTx);
-            if (result.exitCode !== EXIT.PASS)
-                throw Object.assign(new Error('initial scan is incomplete; review evidence before release'), { exitCode: result.exitCode, cliResultEmitted: true });
             return;
         }
         catch (error) {
@@ -633,6 +750,77 @@ export async function runCli(argv) {
                 rollback();
             throw error;
         }
+    }
+    if (command === 'approve') {
+        if (process.env.CI || process.env.GITHUB_ACTIONS)
+            throw Object.assign(new Error('baseline approval is disabled when standard CI environment markers are present; approve outside that job with a protected key'), { exitCode: EXIT.INVALID });
+        const project = projectArg(a);
+        assertSafePath(project);
+        const baselinePath = resolve(textFlag(a.flags, 'baseline', resolve(project, '.avpax/release-check/baseline.json')));
+        const approvalPath = resolve(textFlag(a.flags, 'output', defaultApprovalPath(baselinePath)));
+        const trustedKeyPath = resolve(textFlag(a.flags, 'trusted-key', defaultTrustedKeyPath(baselinePath)));
+        for (const path of [baselinePath, approvalPath, trustedKeyPath])
+            assertSafePath(path);
+        if (!existsSync(baselinePath))
+            throw Object.assign(new Error(`baseline is unavailable: ${baselinePath}`), { exitCode: EXIT.INCOMPLETE });
+        const baseline = loadJson(baselinePath);
+        validateBaseline(baseline);
+        const baselineDigest = createHash('sha256').update(readFileSync(baselinePath)).digest('hex');
+        const requirement = approvalRequirementPath(project);
+        if (existsSync(requirement))
+            validateApprovalRequirement(requirement);
+        if (existsSync(approvalPath) && !existsSync(trustedKeyPath))
+            throw Object.assign(new Error('baseline approval exists without its trusted approver key'), { exitCode: EXIT.INTEGRITY });
+        if (existsSync(approvalPath) && existsSync(trustedKeyPath) && textFlag(a.flags, 'supersede') === undefined) {
+            const existing = verifyBaselineApprovalFile(approvalPath, baselinePath, trustedKeyPath);
+            if (existing.valid && existing.bound) {
+                if (!existsSync(requirement))
+                    writeJsonNoClobber(requirement, APPROVAL_REQUIREMENT);
+                emit({ command, outcome: 'SUCCESS', exitCode: EXIT.PASS, reasonCodes: ['baseline.already-approved'], summary: 'This exact baseline is already approved; no approval files changed', nextAction: 'Run avpax verify.', project, releaseDigest: baseline.releaseDigest, baselineDigest, baselineTrust: 'APPROVED', approvalPath: pathRelative(project, approvalPath).replaceAll('\\', '/'), approvalDigest: existing.approvalDigest ?? null, approverKeyId: existing.approverKeyId ?? null, acceptedBy: existing.acceptedBy ?? null, approvalMode: existing.approvalMode ?? null, identityProof: existing.identityProof ?? null, humanPresenceVerified: existing.humanPresenceVerified ?? null, trustedKeyPath: pathRelative(project, trustedKeyPath).replaceAll('\\', '/'), coverage: { complete: true, gapCount: 0 }, changes: { critical: 0, material: 0, total: 0 } }, 'This exact baseline is already approved; no approval files changed', a.flags, command);
+                return;
+            }
+            throw Object.assign(new Error(`existing approval cannot be replaced implicitly: ${existing.reason ?? 'approval does not bind this baseline'}; supply --supersede <current-approval-sha256> after review`), { exitCode: existing.valid ? EXIT.INVALID : EXIT.INTEGRITY });
+        }
+        let supersedesApproval = null;
+        if (existsSync(approvalPath)) {
+            const currentDigest = createHash('sha256').update(readFileSync(approvalPath)).digest('hex');
+            const supplied = textFlag(a.flags, 'supersede');
+            if (supplied !== currentDigest)
+                throw Object.assign(new Error('superseded approval digest does not match the current approval'), { exitCode: EXIT.INTEGRITY });
+            const current = verifyBaselineApprovalFile(approvalPath, baselinePath, existsSync(trustedKeyPath) ? trustedKeyPath : undefined);
+            if (!current.valid)
+                throw Object.assign(new Error(`current approval failed integrity verification: ${current.reason ?? 'unknown reason'}`), { exitCode: EXIT.INTEGRITY });
+            supersedesApproval = currentDigest;
+        }
+        const acceptedBy = await explicitApproverLabel(a.flags);
+        const approvalMode = await confirmExactBaseline(a.flags, baseline, baselineDigest);
+        const phrase = await passphrase(textFlag(a.flags, 'passphrase') ?? process.env.AVPAX_APPROVAL_KEY_PASSPHRASE ?? process.env.AVPAX_KEY_PASSPHRASE);
+        let privateKeyPath = resolve(textFlag(a.flags, 'sign-key', resolve(homedir(), '.config', 'avpax', 'keys', 'approval-private.pem')));
+        assertSafePath(privateKeyPath);
+        if (!existsSync(privateKeyPath) && a.flags['sign-key'] === undefined) {
+            if (!phrase)
+                throw Object.assign(new Error('a passphrase is required to create the protected approval key'), { exitCode: EXIT.INVALID });
+            const keyDir = dirname(privateKeyPath);
+            generateKeyPair(keyDir, phrase, 'approval');
+        }
+        const created = createBaselineApprovalEnvelope(baselinePath, privateKeyPath, phrase, acceptedBy, textFlag(a.flags, 'accept', 'signed-baseline-approval'), approvalMode, supersedesApproval);
+        if (existsSync(trustedKeyPath)) {
+            if (baselineApprovalPublicKeyId(trustedKeyPath) !== created.keyId)
+                throw Object.assign(new Error('approval signing key does not match the project trusted approver key'), { exitCode: EXIT.INTEGRITY });
+        }
+        else
+            safeWriteNoClobber(trustedKeyPath, created.publicKey, 0o644);
+        if (existsSync(approvalPath))
+            writeJson(approvalPath, created.envelope);
+        else
+            writeJsonNoClobber(approvalPath, created.envelope);
+        if (!existsSync(requirement))
+            writeJsonNoClobber(requirement, APPROVAL_REQUIREMENT);
+        const verified = verifyBaselineApprovalFile(approvalPath, baselinePath, trustedKeyPath);
+        if (!verified.valid || !verified.bound)
+            throw Object.assign(new Error(`written baseline approval failed verification: ${verified.reason ?? 'unknown reason'}`), { exitCode: EXIT.INTEGRITY });
+        emit({ command, outcome: 'SUCCESS', exitCode: EXIT.PASS, reasonCodes: ['baseline.approved'], summary: `Approved exact baseline ${baselineDigest}`, nextAction: 'Commit the baseline, approval requirement, trusted public key, and approval envelope; then run avpax verify.', project, releaseDigest: baseline.releaseDigest, baselineDigest, baselineTrust: 'APPROVED', approvalPath: pathRelative(project, approvalPath).replaceAll('\\', '/'), approvalDigest: verified.approvalDigest ?? null, approverKeyId: verified.approverKeyId ?? null, acceptedBy: verified.acceptedBy ?? null, approvalMode: verified.approvalMode ?? null, identityProof: verified.identityProof ?? null, humanPresenceVerified: verified.humanPresenceVerified ?? null, trustedKeyPath: pathRelative(project, trustedKeyPath).replaceAll('\\', '/'), coverage: { complete: true, gapCount: 0 }, changes: { critical: 0, material: 0, total: 0 } }, `Approved exact baseline ${baselineDigest}`, a.flags, command);
+        return;
     }
     if (command === 'keygen') {
         let raw = textFlag(a.flags, 'output-dir') ?? textFlag(a.flags, 'output') ?? resolve(homedir(), '.config', 'avpax', 'keys');
@@ -674,7 +862,7 @@ export async function runCli(argv) {
     }
     const project = projectArg(a);
     assertSafePath(project);
-    for (const flag of ['output', 'config', 'policy', 'baseline']) {
+    for (const flag of ['output', 'config', 'policy', 'baseline', 'approval', 'approval-key']) {
         const value = textFlag(a.flags, flag);
         if (value)
             assertSafePath(value);
@@ -702,13 +890,18 @@ export async function runCli(argv) {
         const acceptanceLabel = textFlag(a.flags, 'accept');
         const acceptedBy = textFlag(a.flags, 'accepted-by');
         if (!from || !acceptanceLabel || !acceptedBy)
-            throw Object.assign(new Error('baseline requires --from, --accept, and --accepted-by'), { exitCode: EXIT.INVALID });
+            throw Object.assign(new Error('baseline requires --from, --accept, and --accepted-by (the proposer identity; signed approval remains separate)'), { exitCode: EXIT.INVALID });
         assertSafePath(from);
         const evidence = baselineFromEvidence(resolve(from));
         const baselinePath = resolve(textFlag(a.flags, 'output', resolve(project, '.avpax/release-check/baseline.json')));
         assertSafePath(baselinePath);
+        let strict = existsSync(approvalRequirementPath(project));
         let supersedes = null;
         if (existsSync(baselinePath)) {
+            const currentBaseline = loadJson(baselinePath);
+            validateBaseline(currentBaseline);
+            if (currentBaseline.trustMode === 'signed-approval-v1')
+                strict = true;
             const supplied = textFlag(a.flags, 'supersede');
             if (!supplied)
                 throw Object.assign(new Error('--supersede <current-baseline-sha256> is required to replace an existing baseline'), { exitCode: EXIT.INVALID });
@@ -717,10 +910,10 @@ export async function runCli(argv) {
                 throw Object.assign(new Error('superseded baseline digest does not match current baseline'), { exitCode: EXIT.INTEGRITY });
             supersedes = currentDigest;
         }
-        const accepted = { ...evidence, acceptanceLabel };
+        const accepted = { ...evidence, acceptanceLabel, trustMode: strict ? 'signed-approval-v1' : 'legacy-asserted-v1' };
         createBaseline(accepted, baselinePath, acceptedBy, supersedes);
         const digest = createHash('sha256').update(readFileSync(baselinePath)).digest('hex');
-        emit({ command, outcome: 'PASS', exitCode: 0, reasonCodes: [], summary: `Accepted baseline ${baselinePath}`, baselinePath, baselineDigest: digest }, `Accepted baseline ${baselinePath}`, a.flags, command);
+        emit({ command, outcome: 'SUCCESS', exitCode: 0, reasonCodes: strict ? ['baseline.proposed'] : [], summary: strict ? `Proposed reference baseline ${baselinePath}` : `Recorded legacy reference baseline ${baselinePath}`, nextAction: strict ? `Review baseline SHA-256 ${digest}, then run avpax approve.` : 'Run avpax verify.', project, releaseDigest: evidence.releaseDigest, baselinePath, baselineDigest: digest, baselineTrust: strict ? 'PROVISIONAL' : 'LEGACY_ASSERTED', approvalPath: pathRelative(project, defaultApprovalPath(baselinePath)).replaceAll('\\', '/'), approvalDigest: null, approverKeyId: null, acceptedBy, trustedKeyPath: pathRelative(project, defaultTrustedKeyPath(baselinePath)).replaceAll('\\', '/') }, strict ? `Proposed reference baseline ${baselinePath}` : `Recorded legacy reference baseline ${baselinePath}`, a.flags, command);
         return;
     }
     if (command === 'diff') {
@@ -776,17 +969,18 @@ export async function runCli(argv) {
         }
         const baseline = loadJson(baselinePath);
         validateBaselineCompatibility(baseline, policy, config);
+        const trust = assessBaselineTrust(project, baselinePath, textFlag(a.flags, 'approval'), textFlag(a.flags, 'approval-key'));
         const surfaceChanges = diffSurfaces(baseline.surfaces ?? [], result.surfaces);
         const diff = { ...diffAuthorities(baseline.authorities, result.authorities), surfaceChanges: surfaceChanges.changes, surfaceSummary: surfaceChanges.summary };
         const policyFileDigest = (value) => createHash('sha256').update(`${canonicalJson(value)}\n`).digest('hex');
-        const decision = policyDecision(result, diff, baseline, policy, policyFileDigest(policy));
+        let decision = applyBaselineTrust(policyDecision(result, diff, baseline, policy, policyFileDigest(policy)), trust);
         const signingKey = textFlag(a.flags, 'sign-key') ?? textFlag(a.flags, 'signing-key');
         if (policy.requireSignature && (!signingKey || a.flags['no-sign'] === true)) {
             decision.verdict = 'REVIEW';
-            decision.reasonCodes = [...new Set([...decision.reasonCodes, 'attestation.required'])].sort();
+            decision.reasonCodes = [...new Set([...decision.reasonCodes.filter((value) => value !== 'gate.clean'), 'attestation.required'])].sort();
             decision.exitCode = EXIT.REVIEW;
         }
-        const evidence = makeEvidencePackage(result, out, config, policy, decision, baseline, diff);
+        const evidence = makeEvidencePackage(result, out, config, policy, decision, baseline, diff, { baselineApproval: trust.baselineTrust === 'APPROVED' ? trust.approvalEnvelope : undefined });
         updatePointer(project, 'latest.json', evidence.output, result.release);
         updatePointer(project, 'latest-attempt.json', evidence.output, result.release);
         if (decision.exitCode === EXIT.PASS) {
@@ -795,7 +989,7 @@ export async function runCli(argv) {
         }
         if (signingKey && a.flags['no-sign'] !== true)
             signEvidence(evidence.output, resolve(signingKey), textFlag(a.flags, 'passphrase') ?? process.env.AVPAX_KEY_PASSPHRASE);
-        const emitted = emit({ ...decision, outcome: decision.verdict, command, summary: `Release check ${decision.verdict}`, output: evidence.output, project, releaseDigest: result.release.releaseDigest, baselineDigest: createHash('sha256').update(readFileSync(baselinePath)).digest('hex'), coverage: { complete: result.coverage.complete, gapCount: result.coverage.gaps.length }, changes: { critical: diff.summary.critical, material: diff.summary.material, total: diff.changes.length + diff.surfaceChanges.length }, evidence: { runId: evidence.output.split('/').pop(), path: evidence.output, manifestDigest: loadJson(join(evidence.output, 'evidence-manifest.json')).manifestDigest, attestationPath: signingKey ? join(evidence.output, 'attestation.dsse.json') : null } }, `Release check ${decision.verdict}; evidence ${evidence.output}`, a.flags, command);
+        const emitted = emit({ outcome: decision.verdict, verdict: decision.verdict, exitCode: decision.exitCode, reasonCodes: decision.reasonCodes, command, summary: `Release check ${decision.verdict}`, nextAction: decision.verdict === 'PASS' ? 'Continue normal testing and release review.' : trust.baselineTrust === 'PROVISIONAL' ? 'Review the exact baseline and sign it with a protected approval key using avpax approve.' : 'Inspect the evidence and resolve the reported findings before release.', output: evidence.output, project, releaseDigest: result.release.releaseDigest, baselineDigest: createHash('sha256').update(readFileSync(baselinePath)).digest('hex'), baselineTrust: trust.baselineTrust, approvalPath: pathRelative(project, trust.approvalPath).replaceAll('\\', '/'), approvalDigest: trust.approvalDigest ?? null, approverKeyId: trust.approverKeyId ?? null, acceptedBy: trust.acceptedBy ?? null, approvalMode: trust.approvalMode ?? null, identityProof: trust.identityProof ?? null, humanPresenceVerified: trust.humanPresenceVerified ?? null, trustedKeyPath: pathRelative(project, trust.trustedKeyPath).replaceAll('\\', '/'), coverage: { complete: result.coverage.complete, gapCount: result.coverage.gaps.length }, changes: { critical: diff.summary.critical, material: diff.summary.material, total: diff.changes.length + diff.surfaceChanges.length }, evidence: { runId: evidence.output.split('/').pop(), path: evidence.output, manifestDigest: loadJson(join(evidence.output, 'evidence-manifest.json')).manifestDigest, attestationPath: signingKey ? join(evidence.output, 'attestation.dsse.json') : null } }, `Release check ${decision.verdict}; evidence ${evidence.output}`, a.flags, command);
         if (emitted.exitCode !== EXIT.PASS)
             throw Object.assign(new Error(`release check ${decision.verdict}`), { exitCode: emitted.exitCode, cliResultEmitted: true });
         return;

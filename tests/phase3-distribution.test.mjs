@@ -38,7 +38,7 @@ test('Phase 3 exact tarball rehearses offline external onboarding', () => {
     const rehearsal = spawnSync(process.execPath, [join(root, 'scripts/rehearse-onboarding.mjs'), join(packDir, report.filename)], { cwd: root, encoding: 'utf8', env: { ...process.env, npm_config_registry: 'http://127.0.0.1:9', npm_config_offline: 'true' } });
     assert.equal(rehearsal.status, 0, rehearsal.stderr || rehearsal.stdout);
     const result = JSON.parse(rehearsal.stdout);
-    assert.deepEqual({ init: result.init, verify: result.verify, verifyDot: result.verifyDot, action: result.action, evidenceRunsDistinct: result.evidenceRunsDistinct }, { init: 'PASS', verify: 'PASS', verifyDot: 'PASS', action: 'PASS', evidenceRunsDistinct: true });
+    assert.deepEqual({ init: result.init, verify: result.verify, verifyDot: result.verifyDot, action: result.action, evidenceRunsDistinct: result.evidenceRunsDistinct }, { init: 'SUCCESS', verify: 'PASS', verifyDot: 'PASS', action: 'PASS', evidenceRunsDistinct: true });
   } finally {
     rmSync(packDir, { recursive: true, force: true });
     rmSync(cacheDir, { recursive: true, force: true });

@@ -35,17 +35,22 @@ async function main() {
       if (result.error) throw result.error;
       return result;
     };
-    const json = (args) => {
-      const result = run([...args, '--format', 'json']);
+    const json = (args, options = {}) => {
+      const result = run([...args, '--format', 'json'], options);
       if (result.status !== 0) throw new Error(`unexpected onboarding exit ${result.status}: ${result.stderr}`);
       let value;
       try { value = JSON.parse(result.stdout); } catch { throw new Error(`malformed JSON result for ${args[0]}`); }
       return validateMachineResult(value, { command: args[0], project: temp, productionValidate: production.validateCliResult });
     };
-    const init = json(['init', '.', '--allow-ci-init', '--accepted-by', 'rehearsal:test-only']);
+    const init = json(['init', '.']);
     const baselinePath = join(temp, '.avpax', 'release-check', 'baseline.json');
     const baselineDigest = init.baselineDigest;
     const baselineBytes = readFileSync(baselinePath);
+    const approvalKeys = join(actionOutputDir, 'approval-keys');
+    json(['keygen', '--output-dir', approvalKeys, '--name', 'approval', '--passphrase', 'rehearsal:test-only']);
+    const humanEnv = { ...process.env, CI: '', GITHUB_ACTIONS: '' };
+    const approval = json(['approve', '--sign-key', join(approvalKeys, 'approval-private.pem'), '--passphrase', 'rehearsal:test-only', '--accepted-by', 'human:rehearsal-owner', '--confirm', baselineDigest], { env: humanEnv });
+    if (approval.baselineTrust !== 'APPROVED') throw new Error('signed approval did not bind the initialized baseline');
     const first = json(['verify']);
     const second = json(['verify', '.']);
     const human = run(['verify', '.', '--format', 'human']);

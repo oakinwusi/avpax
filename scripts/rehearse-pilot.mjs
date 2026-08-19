@@ -30,8 +30,8 @@ function command(cli, cwd, args, expected = undefined, env = {}) {
   return result;
 }
 
-function jsonCommand(cli, cwd, args, expected, productionValidate, project = cwd) {
-  const result = command(cli, cwd, [...args, '--format', 'json'], expected);
+function jsonCommand(cli, cwd, args, expected, productionValidate, project = cwd, env = {}) {
+  const result = command(cli, cwd, [...args, '--format', 'json'], expected, env);
   let value;
   try { value = JSON.parse(result.stdout); } catch { fail(`${args[0]} did not emit one JSON result`); }
   try {
@@ -94,11 +94,18 @@ async function main() {
     const production = await import(pathToFileURL(join(packageRoot, 'dist/packages/release-core/src/cli.js')).href);
     if (!existsSync(cli) || !existsSync(action)) fail('packed CLI or Action is missing');
 
-    const init = jsonCommand(cli, project, ['init', '.', '--allow-ci-init', '--accepted-by', 'rehearsal:test-only'], 0, production.validateCliResult);
+    const init = jsonCommand(cli, project, ['init', '.'], 0, production.validateCliResult);
     const baselinePath = join(project, '.avpax', 'release-check', 'baseline.json');
     const baselineBytes = readFileSync(baselinePath);
     const baselineDigest = digest(baselineBytes);
     const policyPath = join(project, '.avpax', 'release-check', 'policy.json');
+    const keys = join(workspace, 'keys');
+    command(cli, project, ['keygen', '--output-dir', keys, '--name', 'pilot', '--passphrase', 'pilot:test-only', '--format', 'json'], 0);
+    const privateKey = join(keys, 'pilot-private.pem');
+    if ((lstatSync(privateKey).mode & 0o077) !== 0) fail('private signing key is not owner-only');
+    const humanEnv = { CI: '', GITHUB_ACTIONS: '' };
+    const approved = jsonCommand(cli, project, ['approve', '--sign-key', privateKey, '--passphrase', 'pilot:test-only', '--accepted-by', 'human:pilot-owner', '--confirm', baselineDigest], 0, production.validateCliResult, project, humanEnv);
+    if (approved.baselineTrust !== 'APPROVED') fail('pilot approval did not bind the initialized baseline');
     const first = jsonCommand(cli, project, ['verify'], 0, production.validateCliResult);
     const second = jsonCommand(cli, project, ['verify', '.'], 0, production.validateCliResult);
     if (first.evidence.path === second.evidence.path) fail('repeated verification reused an evidence path');
@@ -113,10 +120,6 @@ async function main() {
     // uncertain and Invoice v2 fixtures.  The signed release must represent the
     // unchanged initialized consumer project and therefore must not include those
     // later pilot scenarios in its bound scan.
-    const keys = join(workspace, 'keys');
-    command(cli, project, ['keygen', '--output-dir', keys, '--name', 'pilot', '--passphrase', 'pilot:test-only', '--format', 'json'], 0);
-    const privateKey = join(keys, 'pilot-private.pem');
-    if ((lstatSync(privateKey).mode & 0o077) !== 0) fail('private signing key is not owner-only');
     const signedEvidence = join(project, '.avpax/pilot-signed-evidence');
     const signed = jsonCommand(cli, project, ['verify', '.', '--baseline', baselinePath, '--policy', policyPath, '--output', signedEvidence, '--sign-key', privateKey, '--passphrase', 'pilot:test-only'], 0, production.validateCliResult, project);
     const envelope = join(signedEvidence, 'attestation.dsse.json');

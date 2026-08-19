@@ -17,3 +17,12 @@ gate, not an instruction to disclose sensitive material publicly.
 Please include the exact AVPax version, command, exit code, sanitized result,
 and a minimal reproduction when a safe public report is appropriate. Never
 include private keys, tokens, credentials, raw prompts, or confidential data.
+
+## Approval identity boundary
+
+AVPax does not detect whether its caller is a person or an agent. A TTY and
+standard CI environment markers are only context signals. `acceptedBy` is a
+self-asserted label, and `APPROVED` means that the exact baseline was signed by
+the configured trusted key. It does not mean AVPax verified a person's identity
+or presence. Keep the approval private key and passphrase outside agent and CI
+contexts. See [the full approval trust model](docs/APPROVAL_TRUST_MODEL.md).

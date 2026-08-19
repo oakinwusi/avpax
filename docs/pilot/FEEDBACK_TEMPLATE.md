@@ -18,4 +18,4 @@ safe subset publicly.
 - Suggested improvement:
 
 Do not include private keys, passphrases, tokens, confidential source, or
-unredacted evidence. Do not ask an agent to accept or replace a baseline.
+unredacted evidence. Do not ask an agent to approve or replace a baseline.

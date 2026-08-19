@@ -28,11 +28,16 @@ jobs:
           review-behavior: fail
 ```
 
+Commit the provisional/approved baseline, policy, approval requirement,
+trusted approver public key, and signed approval envelope. Never place the
+approval private key or its passphrase in Actions secrets: the Action verifies
+approval but cannot create it.
+
 The Action exposes `verdict`, `release-digest`, `evidence-digest`, and
 `attestation-path`. The process exit remains authoritative: PASS is 0, REVIEW
 is 10, and FAIL is 20. Invalid input, integrity, incomplete, and internal
 errors remain 30, 40, 50, and 70.
 
 Do not point the target at the repository containing the Action bundle, use
-broad excludes to hide authority sources, or let an agent modify a baseline.
+broad excludes to hide authority sources, or let an agent approve or modify a baseline.
 No official GitHub, IDE, or agent partnership is implied.

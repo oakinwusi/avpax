@@ -344,7 +344,7 @@ async function main() {
     cliModule.validateCliResult(diff);
     cliModule.validateCliResult(v2);
     const emailFindings = (diff.changes ?? []).filter((change) => change.critical && change.material && change.authority?.action === 'email.send');
-    if (init.outcome !== 'PASS' || scan.outcome !== 'PASS' || v1.exitCode !== 0 || diff.exitCode !== 0 || v2.exitCode !== 20 || !v2.reasonCodes.includes('authority.critical-expansion') || emailFindings.length !== 2) throw new Error('Invoice demonstration semantics did not match the frozen contract');
+    if (init.outcome !== 'SUCCESS' || scan.outcome !== 'PASS' || v1.exitCode !== 0 || diff.exitCode !== 0 || v2.exitCode !== 20 || !v2.reasonCodes.includes('authority.critical-expansion') || emailFindings.length !== 2) throw new Error('Invoice demonstration semantics did not match the frozen contract');
     const transcript = normalizedTranscript(v1, diff, v2);
     const manifest = {
       schemaVersion: 1,

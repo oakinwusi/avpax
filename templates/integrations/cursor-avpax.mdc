@@ -1,4 +1,5 @@
-Run `npx --no-install avpax verify . --format json` from the project root.
+Run `npx --yes avpax-cli@0.1.0 verify . --format json` from the project root.
 Exit 0 permits, 10 reviews, 20 blocks, 30 rejects invalid input, and 40
-rejects integrity failures. Never accept, replace, or supersede a release
-baseline autonomously.
+rejects integrity failures. You may initialize a provisional baseline, but
+never approve, replace, or supersede one or access the approval key or
+passphrase.

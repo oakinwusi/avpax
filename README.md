@@ -18,8 +18,8 @@ what authority it has, what changed, which deterministic checks ran, and
 whether this exact release should pass its gate?
 
 It performs offline, static discovery of declared and detectable AI surfaces,
-classifies authority with provenance, captures an explicitly accepted
-baseline, computes semantic changes, and emits a deterministic evidence
+classifies authority with provenance, captures a provisional baseline for
+an explicit trusted-key signature, computes semantic changes, and emits a deterministic evidence
 package. A policy gate returns PASS, REVIEW, or FAIL. Optional signing and
 offline attestation verification bind the evidence to the exact release.
 
@@ -33,22 +33,31 @@ has no official IDE or agent partnership.
 ## Public UX
 
 ```sh
-npx @oakinwusi/avpax init
-npx @oakinwusi/avpax verify
+npx avpax-cli init
+npx avpax-cli approve
+npx avpax-cli verify
 ```
 
-Both commands default to the current directory. `avpax verify .` is equivalent
-to the bare verify form. Non-interactive and CI invocations default to one
+This is the normal onboarding path; only one `verify` is needed. An optional
+`npx avpax-cli verify` between `init` and `approve` demonstrates that the
+provisional baseline returns REVIEW/10 with `baseline.approval-required`, but
+it is not a required workflow step. All commands default to the current
+directory. `avpax-cli verify .` is an alternative spelling of the bare verify
+form, not an additional step. Non-interactive and CI invocations default to one
 machine-readable JSON result on stdout; a TTY defaults to a human summary on
-stderr. Use `--format human|json|auto` to choose explicitly.
+stderr. Use `--format human|json|auto` to choose explicitly. Pin the launcher
+version in repeatable automation, for example `npx --yes avpax-cli@0.1.0
+verify . --format json`.
 
 ## Use from source today
 
 ```sh
 npm ci
 npm run build
-node dist/src/bin.js init /path/to/application --accepted-by "human:release-owner"
-node dist/src/bin.js verify /path/to/application
+cd /path/to/application
+node /path/to/avpax/dist/src/bin.js init
+node /path/to/avpax/dist/src/bin.js approve
+node /path/to/avpax/dist/src/bin.js verify
 ```
 
 The packed artifact can also be installed into an unrelated local project with
@@ -69,19 +78,50 @@ or remote evidence service is configured. See [security](SECURITY.md),
 
 ## The trust ceremony
 
-`init` is the first-trust operation. It creates the local configuration,
-restrictive policy, a CI example, a copied self-contained Action, an accepted
-baseline, and an evidence run. Supply `--accepted-by <assertion>` for an
-auditable human assertion. If omitted locally, the fallback identity is
-`local-operator-unverified` and is visibly unauthenticated. CI refuses init
-unless both `--allow-ci-init` and an explicit `--accepted-by` are supplied.
+`init` prepares the project. It creates the local configuration, restrictive
+policy, CI example, copied self-contained Action, evidence run, and a
+**provisional** baseline. It does not claim approval. An authorized signer can
+run `avpax approve` in a separately controlled context after reviewing the
+displayed baseline digest and authority summary. AVPax asks for a
+self-asserted signer label, exact confirmation, and a passphrase for a
+protected Ed25519 key.
 
-The accepted baseline and policy are trackable project inputs. Generated runs,
-latest pointers, local keys, and `release-evidence/` are ignored. A second
-`init` refuses to overwrite an established project. Later baseline replacement
-requires `baseline --accept <label> --accepted-by <assertion> --supersede
-<current-baseline-sha256>`; `verify`, the Action, and agents cannot mutate a
-baseline. Review and approve that replacement as a human release-owner step.
+The private key defaults outside the repository under
+`~/.config/avpax/keys/`. The repository keeps only the trusted public key, the
+signed DSSE approval envelope, the approval-required record, baseline, and
+policy. The signature binds the exact baseline, release, policy, self-asserted
+signer label, input mode, and key fingerprint. Before that signature exists,
+`verify` returns REVIEW/10
+with `baseline.approval-required`; after it verifies, the trust state is
+`APPROVED` and a clean candidate may PASS.
+
+People, coding agents, and CI may run `init` provisionally and may run
+`verify`. AVPax refuses `approve` when standard CI environment markers are
+present, but those markers are only a guardrail and can be spoofed or removed.
+Custody of the private key and passphrase is the actual authorization boundary:
+do not expose them to an agent. A
+second healthy `init` is an idempotent no-op and never overwrites the baseline;
+a partial or conflicting initialization is rejected.
+
+Later baseline replacement requires `baseline --accept <label> --accepted-by
+<proposer> --supersede <current-baseline-sha256>`. The old approval then becomes
+stale and `verify` returns REVIEW until the trusted key signs the replacement with
+`approve --supersede <current-approval-sha256>`. `verify`, the Action, and
+normal agent workflows do not mutate or approve a baseline, but AVPax cannot
+identify an agent that has been given the approval key. Older unsigned projects remain
+clearly identified as `LEGACY_ASSERTED` for compatibility rather than being
+misrepresented as cryptographically approved.
+
+This signed-approval ceremony is an AVPax product rule. It is not a NIST,
+OWASP, CycloneDX, in-toto, DSSE, or SLSA requirement and does not turn AVPax
+into a certification authority.
+
+`APPROVED` proves a signature from the configured trusted key, not that AVPax
+identified a human. Every approval records its confirmation mode,
+`identityProof: "key-possession-only"`, and
+`humanPresenceVerified: false`. The `acceptedBy` value is self-asserted. See the
+[approval trust model](docs/APPROVAL_TRUST_MODEL.md) for all assumptions and
+recommended external controls.
 
 ## Invoice Agent demonstration
 
@@ -115,8 +155,8 @@ The integration contract is vendor-neutral: invoke the shell CLI, request
 honor the exit code. Copyable examples for common AI coding-agent instruction
 file conventions are in [the integration guide](docs/integrations/ai-coding-agents.md).
 They are examples, not official plugins or partnerships. Agents must never
-accept, replace, supersede, weaken, or edit a baseline without explicit human
-approval.
+approve, replace, supersede, weaken, or edit a baseline. They may run `init`
+only to create provisional inputs for later human review.
 
 The checked-in Action accepts an intentional target, baseline, policy, and
 output directory. It emits `verdict`, `release-digest`, `evidence-digest`, and
@@ -138,7 +178,7 @@ offline catalog versions, retrieval dates, URLs, and local artifact digests.
 
 | Code | Meaning |
 | ---: | --- |
-| `0` | Successful command; a policy PASS |
+| `0` | Successful utility command, or a policy PASS from `verify` |
 | `10` | Completed REVIEW requiring human attention |
 | `20` | Policy FAIL; a material or critical expansion is blocked |
 | `30` | Invalid command, configuration, policy, baseline, or schema |

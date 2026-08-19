@@ -4,7 +4,7 @@ The durable integration is a process exit code plus stable JSON. Run from the
 application root or pass its path explicitly:
 
 ```sh
-npx --no-install avpax verify . --format json > avpax-result.json
+npx --yes avpax-cli@0.1.0 verify . --format json > avpax-result.json
 status=$?
 case "$status" in
   0) echo "release check PASS" ;;
@@ -16,9 +16,12 @@ esac
 
 Use `--format human` for an operator terminal and `--format json` for an
 agent. JSON mode writes exactly one validated result object to stdout;
-diagnostics go to stderr. Agents may inspect evidence and propose changes but
-must never accept, replace, supersede, weaken, or edit a baseline without
-explicit human approval.
+diagnostics go to stderr. CI may run `init` to create provisional files during
+bootstrap, although committing reviewed initialization from a workstation is
+usually simpler. CI can never run `approve`. Agents may inspect evidence and
+propose changes but must never approve, replace, supersede, weaken, or edit a
+baseline.
 
-Before npm publication, replace the `npx --no-install` invocation with the
-absolute path to the locally installed tarball or source-built `dist/src/bin.js`.
+For an exact locally installed core tarball, replace the launcher invocation
+with `npx --no-install avpax verify . --format json`. Before npm publication,
+use that local path or the source-built `dist/src/bin.js`.

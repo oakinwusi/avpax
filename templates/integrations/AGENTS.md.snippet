@@ -1,4 +1,4 @@
-Run `npx --no-install avpax verify . --format json` before release. Treat exit
+Run `npx --yes avpax-cli@0.1.0 verify . --format json` before release. Treat exit
 0 as PASS, 10 as REVIEW, 20 as FAIL, 30 as invalid input, and 40 as integrity
-failure. Never initialize, accept, replace, or supersede a baseline without
-human approval.
+failure. You may run init only to create a PROVISIONAL baseline. Never run
+approve, use approval keys/passphrases, or replace or supersede a baseline.

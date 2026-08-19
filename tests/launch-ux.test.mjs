@@ -15,43 +15,49 @@ delete localProcessEnv.CI;
 delete localProcessEnv.GITHUB_ACTIONS;
 const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...rewriteFixtureArgs(args)], { cwd, encoding: 'utf8', env: localProcessEnv });
 const result = (cwd, ...args) => { const r = run(cwd, ...args, '--format', 'json'); assert.doesNotThrow(() => JSON.parse(r.stdout || '{}')); return { process: r, value: JSON.parse(r.stdout) }; };
+const approve = (project, baselineDigest, actor = 'human:launch-test') => {
+  const keys = join(mkdtempSync(join(tmpdir(), 'avpax-launch-approver-')), 'keys');
+  assert.equal(run(project, 'keygen', '--output-dir', keys, '--name', 'approver', '--passphrase', 'launch-test-passphrase').status, 0);
+  const approval = result(project, 'approve', '--sign-key', join(keys, 'approver-private.pem'), '--passphrase', 'launch-test-passphrase', '--accepted-by', actor, '--confirm', baselineDigest);
+  assert.equal(approval.process.status, 0, approval.process.stderr);
+  assert.equal(approval.value.baselineTrust, 'APPROVED');
+  return approval.value;
+};
 
 test('launch UX init establishes one auditable baseline and bare verify is repeatable', () => {
   const project = mkdtempSync(join(tmpdir(), 'avpax-launch-init-'));
   const first = result(project, 'init');
-  assert.equal(first.process.status, 0); assert.equal(first.value.command, 'init'); assert.equal(first.value.outcome, 'PASS');
+  assert.equal(first.process.status, 0); assert.equal(first.value.command, 'init'); assert.equal(first.value.outcome, 'SUCCESS'); assert.equal(first.value.baselineTrust, 'PROVISIONAL');
   const baseline = readFileSync(join(project, '.avpax/release-check/baseline.json'), 'utf8');
+  const provisional = result(project, 'verify'); assert.equal(provisional.process.status, 10); assert.equal(provisional.value.outcome, 'REVIEW'); assert.ok(provisional.value.reasonCodes.includes('baseline.approval-required'));
+  approve(project, first.value.baselineDigest);
   const one = result(project, 'verify'); const two = result(project, 'verify', '.');
   assert.equal(one.process.status, 0); assert.equal(two.process.status, 0);
+  assert.equal(one.value.baselineTrust, 'APPROVED'); assert.equal(two.value.baselineTrust, 'APPROVED');
   assert.notEqual(one.value.evidence.path, two.value.evidence.path);
   assert.equal(readFileSync(join(project, '.avpax/release-check/baseline.json'), 'utf8'), baseline);
   assert.ok(existsSync(join(project, '.avpax/release-check/latest-successful.json')));
 });
 
-test('launch UX incomplete init is REVIEW/10 and never marks successful', () => {
+test('launch UX incomplete init succeeds provisionally but verify is REVIEW/10 and never marks successful', () => {
   const project = mkdtempSync(join(tmpdir(), 'avpax-launch-review-'));
   const marker = join(project, 'unsafe.js');
   writeFileSync(marker, "Function('return 1')()\n");
   const r = result(project, 'init');
-  assert.equal(r.process.status, 10); assert.equal(r.value.outcome, 'REVIEW'); assert.equal(r.value.exitCode, 10);
+  assert.equal(r.process.status, 0); assert.equal(r.value.outcome, 'SUCCESS'); assert.equal(r.value.exitCode, 0); assert.equal(r.value.baselineTrust, 'PROVISIONAL');
+  const verify = result(project, 'verify'); assert.equal(verify.process.status, 10); assert.equal(verify.value.outcome, 'REVIEW');
   assert.equal(existsSync(join(project, '.avpax/release-check/latest-successful.json')), false);
   assert.ok(existsSync(join(project, '.avpax/release-check/latest-attempt.json')));
 });
 
-test('launch UX CI init requires the explicit override and accepting assertion', () => {
-  const blocked = mkdtempSync(join(tmpdir(), 'avpax-launch-ci-blocked-'));
-  const blockedRun = spawnSync(process.execPath, [cli, 'init', '--format', 'json'], { cwd: blocked, encoding: 'utf8', env: { ...localProcessEnv, CI: '1' } });
-  assert.equal(blockedRun.status, 30);
-  assert.match(blockedRun.stderr, /init is disabled in CI/);
-
-  const missingActor = mkdtempSync(join(tmpdir(), 'avpax-launch-ci-missing-actor-'));
-  const missingActorRun = spawnSync(process.execPath, [cli, 'init', '--allow-ci-init', '--format', 'json'], { cwd: missingActor, encoding: 'utf8', env: { ...localProcessEnv, CI: '1' } });
-  assert.equal(missingActorRun.status, 30);
-
-  const allowed = mkdtempSync(join(tmpdir(), 'avpax-launch-ci-allowed-'));
-  const allowedRun = spawnSync(process.execPath, [cli, 'init', '--allow-ci-init', '--accepted-by', 'test:explicit-ci-operator', '--format', 'json'], { cwd: allowed, encoding: 'utf8', env: { ...localProcessEnv, CI: '1' } });
-  assert.equal(allowedRun.status, 0, allowedRun.stderr);
-  assert.equal(JSON.parse(allowedRun.stdout).outcome, 'PASS');
+test('launch UX allows provisional CI init but never CI approval', () => {
+  const project = mkdtempSync(join(tmpdir(), 'avpax-launch-ci-'));
+  const initRun = spawnSync(process.execPath, [cli, 'init', '--format', 'json'], { cwd: project, encoding: 'utf8', env: { ...localProcessEnv, CI: '1' } });
+  assert.equal(initRun.status, 0, initRun.stderr);
+  const initialized = JSON.parse(initRun.stdout); assert.equal(initialized.outcome, 'SUCCESS'); assert.equal(initialized.baselineTrust, 'PROVISIONAL');
+  const approvalRun = spawnSync(process.execPath, [cli, 'approve', '--accepted-by', 'agent:ci', '--confirm', initialized.baselineDigest, '--passphrase', 'not-used', '--format', 'json'], { cwd: project, encoding: 'utf8', env: { ...localProcessEnv, CI: '1' } });
+  assert.equal(approvalRun.status, 30); assert.match(approvalRun.stderr, /approval is disabled when standard CI environment markers are present/);
+  assert.equal(existsSync(join(project, '.avpax/release-check/baseline.approval.dsse.json')), false);
 });
 
 test('launch UX JSON errors are closed, single-object results', () => {
@@ -73,6 +79,7 @@ test('initialized external project runs the copied self-contained Action', () =>
   const project = mkdtempSync(join(tmpdir(), 'avpax-launch-action-'));
   const init = run(root, 'init', project, '--format', 'json');
   assert.equal(init.status, 0, init.stderr);
+  approve(project, JSON.parse(init.stdout).baselineDigest, 'human:action-test');
   const output = join(project, 'github-output');
   const action = join(project, '.github/actions/avpax-release-check/index.js');
   const actionRun = spawnSync(process.execPath, [action], { cwd: project, encoding: 'utf8', env: { ...process.env, INPUT_TARGET: '.', INPUT_BASELINE: '.avpax/release-check/baseline.json', INPUT_POLICY: '.avpax/release-check/policy.json', INPUT_OUTPUT: 'release-evidence', GITHUB_OUTPUT: output } });

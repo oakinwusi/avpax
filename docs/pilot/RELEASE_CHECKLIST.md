@@ -1,7 +1,9 @@
 # Pilot release checklist
 
-- [ ] Human reviewed the exact config, policy, and accepted baseline.
-- [ ] Baseline acceptance includes an explicit human assertion and digest.
+- [ ] Init created a PROVISIONAL baseline and pre-approval verify returned REVIEW/10.
+- [ ] Human reviewed the exact config, policy, authority list, and baseline digest.
+- [ ] APPROVED status is backed by a valid signed approval and trusted public key.
+- [ ] Approval private key and passphrase remain outside the repository and unavailable to agents/CI.
 - [ ] `npm ci`, build, tests, documentation, launch-kit, and package validators pass.
 - [ ] Local tarball installation works with an isolated offline cache.
 - [ ] Human and JSON PASS/REVIEW/FAIL outputs were observed.
@@ -13,5 +15,5 @@
 - [ ] Evidence was inspected and minimized before any deliberate sharing.
 - [ ] The pilot makes no public publication or support promise and does not provide certification.
 
-Agents may report checklist status but may not accept, replace, or supersede a
-baseline.
+Agents may initialize provisionally, verify, and report checklist status, but
+may not approve, replace, or supersede a baseline.

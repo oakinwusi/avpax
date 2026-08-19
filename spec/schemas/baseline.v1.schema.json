@@ -9,7 +9,7 @@
     "surfaces": { "type": "array", "items": { "$ref": "#/$defs/surface" } },
     "authorityManifestDigest": { "$ref": "#/$defs/hex" }, "surfaceManifestDigest": { "$ref": "#/$defs/hex" }, "evidenceManifestDigest": { "$ref": "#/$defs/hex" },
     "policyVersion": { "const": 1 }, "authorityTaxonomyVersion": { "const": "1" }, "canonicalization": { "const": "jcs-sha256-v1" },
-    "acceptedBy": { "type": "string", "minLength": 1 }, "acceptanceLabel": { "type": "string", "minLength": 1 }, "acceptedAt": { "type": "string" }, "supersedesBaselineDigest": { "anyOf": [{ "$ref": "#/$defs/hex" }, { "type": "null" }] },
+    "acceptedBy": { "type": "string", "minLength": 1 }, "acceptanceLabel": { "type": "string", "minLength": 1 }, "acceptedAt": { "type": "string" }, "supersedesBaselineDigest": { "anyOf": [{ "$ref": "#/$defs/hex" }, { "type": "null" }] }, "trustMode": { "enum": ["signed-approval-v1", "legacy-asserted-v1"] },
     "configDigest": { "$ref": "#/$defs/hex" }, "policyDigest": { "$ref": "#/$defs/hex" },
     "catalogDigests": { "type": "object", "additionalProperties": false, "required": ["authority", "detectors", "standards", "schemas"], "properties": { "authority": { "$ref": "#/$defs/hex" }, "detectors": { "$ref": "#/$defs/hex" }, "standards": { "$ref": "#/$defs/hex" }, "schemas": { "$ref": "#/$defs/hex" } } },
     "detectorVersion": { "enum": ["literal-authority-v2", "node-runtime-contract-v1"] }, "toolBuildDigest": { "$ref": "#/$defs/hex" }

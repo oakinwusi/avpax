@@ -5,15 +5,25 @@ Use an exact local tarball or source checkout. Before a public npm release,
 verify the tarball locally; use `npm view @oakinwusi/avpax version` before
 using the public `npx @oakinwusi/avpax` path.
 
-## First trust
+## Prepare, review, approve
 
-Run `avpax init --accepted-by pilot:human-review` only when a human is ready
-to establish the first local baseline. The assertion is an auditable label,
-not an institutional identity. Inspect the generated config, policy, accepted
-baseline, workflow, and Action before relying on them. A later baseline change
-requires an explicit `baseline --accept ... --accepted-by ... --supersede
-<current-digest>` ceremony. An agent must never perform that acceptance or
-replacement.
+Run `avpax init` to prepare the project. This creates a provisional baseline,
+config, policy, workflow, and Action; it does not claim that a person approved
+anything. A human, coding agent, or CI bootstrap may perform this step. A
+second `init` is a no-op when the managed state is already healthy.
+
+Run `avpax verify`. The expected pre-approval result is REVIEW/10 with
+`baseline.approval-required`. A human then inspects the policy, exact baseline
+SHA-256, and authority list and runs `avpax approve` in a controlled terminal.
+The human types the requested digest confirmation and unlocks or creates an
+encrypted Ed25519 key. The private key remains outside the project; the public
+key and signed approval are trackable inputs.
+
+A later baseline proposal uses `baseline --accept ... --accepted-by
+<proposer> --supersede <current-baseline-digest>`. It makes the prior approval
+stale. After review, the human chains the replacement with `approve
+--supersede <current-approval-digest>`. An agent may propose the baseline but
+must never perform that approval or receive the signing key/passphrase.
 
 ## Observe the gate
 
@@ -22,6 +32,7 @@ Use human output for operators and `--format json` for agents. Exit 0 is PASS,
 incomplete execution, and 70 is an internal error. REVIEW and FAIL should be
 handled explicitly; neither is a PASS.
 
+Before approval, every otherwise-clean new baseline also produces REVIEW/10.
 The included uncertain-agent fixture intentionally produces REVIEW/10 because
 static discovery cannot establish complete coverage. The Invoice Agent demo
 produces v1 PASS/0 and v2 FAIL/20 when `email.send` is added.

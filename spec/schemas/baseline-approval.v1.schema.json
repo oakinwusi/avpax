@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schemas/baseline-approval.v1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "type", "baselineDigest", "releaseDigest", "policyDigest", "acceptedBy", "acceptanceLabel", "approvalMode", "identityProof", "humanPresenceVerified", "approvedAt", "approverKeyId", "approverPublicKey", "supersedesApprovalDigest"],
+  "properties": {
+    "schemaVersion": { "const": "1" },
+    "type": { "const": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/baseline-approval/v1" },
+    "baselineDigest": { "$ref": "#/$defs/hex" },
+    "releaseDigest": { "$ref": "#/$defs/hex" },
+    "policyDigest": { "$ref": "#/$defs/hex" },
+    "acceptedBy": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "acceptanceLabel": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "approvalMode": { "enum": ["interactive-terminal", "noninteractive-explicit"] },
+    "identityProof": { "const": "key-possession-only" },
+    "humanPresenceVerified": { "const": false },
+    "approvedAt": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$" },
+    "approverKeyId": { "$ref": "#/$defs/hex" },
+    "approverPublicKey": { "type": "string", "minLength": 1, "maxLength": 16384 },
+    "supersedesApprovalDigest": { "oneOf": [{ "$ref": "#/$defs/hex" }, { "type": "null" }] }
+  },
+  "$defs": {
+    "hex": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  }
+}

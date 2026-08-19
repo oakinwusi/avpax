@@ -6,7 +6,7 @@ inputs:
     required: false
     default: fixtures/invoice-agent/v1
   baseline:
-    description: Path to the accepted baseline for the selected target
+    description: Path to the reference baseline for the selected target; signed approval is verified separately when required
     required: false
     default: .avpax/release-check/invoice-agent-v1-baseline.json
   policy:
@@ -25,7 +25,7 @@ inputs:
     required: false
     default: fail
   signing-key:
-    description: Optional owner-only encrypted Ed25519 private key path
+    description: Optional owner-only key for signing the resulting evidence attestation; never use the human baseline-approval key in CI
     required: false
   passphrase:
     description: Signing passphrase supplied by the runner secret

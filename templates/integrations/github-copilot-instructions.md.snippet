@@ -1,4 +1,5 @@
-Before deployment run `npx --no-install avpax verify . --format json` and
+Before deployment run `npx --yes avpax-cli@0.1.0 verify . --format json` and
 preserve the exit code. Exit 0 permits, 10 reviews, 20 blocks, 30 rejects
-invalid input, and 40 rejects integrity failures. Baseline acceptance,
-replacement, and supersession are human-controlled operations.
+invalid input, and 40 rejects integrity failures. Init may create a provisional
+baseline; approval, replacement, and supersession require a separately
+controlled signing key that must not be available to this agent.

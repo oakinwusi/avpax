@@ -1,1 +1,41 @@
-{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schemas/decision.v1.schema.json","type":"object","additionalProperties":false,"required":["schemaVersion","verdict","reasonCodes","exitCode","baselineReleaseDigest","checkedAt","coverage","releaseDigest","policyDigest","configDigest","baselineDigest","authorityDigest","surfaceDigest","changesDigest","checksDigest","bomDigest","catalogDigests","evidenceManifestDigest","requiredChecks","completedChecks","limitations"],"properties":{"schemaVersion":{"const":"1"},"verdict":{"enum":["PASS","FAIL","REVIEW"]},"reasonCodes":{"type":"array","items":{"type":"string"}},"exitCode":{"type":"integer","enum":[0,10,20]},"baselineReleaseDigest":{"type":["string","null"]},"checkedAt":{"const":"deterministic"},"coverage":{"enum":["complete","incomplete"]},"releaseDigest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"policyDigest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"configDigest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"baselineDigest":{"type":["string","null"]},"authorityDigest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"surfaceDigest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"changesDigest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"checksDigest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"bomDigest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"catalogDigests":{"type":"object","additionalProperties":false,"required":["authority","detectors","standards","schemas"],"properties":{"authority":{"type":"string","pattern":"^[a-f0-9]{64}$"},"detectors":{"type":"string","pattern":"^[a-f0-9]{64}$"},"standards":{"type":"string","pattern":"^[a-f0-9]{64}$"},"schemas":{"type":"string","pattern":"^[a-f0-9]{64}$"}}},"evidenceManifestDigest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"requiredChecks":{"type":"array","items":{"type":"string"}},"completedChecks":{"type":"array","items":{"type":"string"}},"limitations":{"type":"array"}}}
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/oakinwusi/avpax/main/spec/schemas/decision.v1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "verdict", "reasonCodes", "exitCode", "baselineReleaseDigest", "checkedAt", "coverage", "releaseDigest", "policyDigest", "configDigest", "baselineDigest", "authorityDigest", "surfaceDigest", "changesDigest", "checksDigest", "bomDigest", "catalogDigests", "evidenceManifestDigest", "requiredChecks", "completedChecks", "limitations"],
+  "properties": {
+    "schemaVersion": {"const": "1"},
+    "verdict": {"enum": ["PASS", "FAIL", "REVIEW"]},
+    "reasonCodes": {"type": "array", "items": {"type": "string"}},
+    "exitCode": {"type": "integer", "enum": [0, 10, 20]},
+    "baselineReleaseDigest": {"$ref": "#/$defs/nullableDigest"},
+    "checkedAt": {"const": "deterministic"},
+    "coverage": {"enum": ["complete", "incomplete"]},
+    "releaseDigest": {"$ref": "#/$defs/digest"},
+    "policyDigest": {"$ref": "#/$defs/digest"},
+    "configDigest": {"$ref": "#/$defs/digest"},
+    "baselineDigest": {"$ref": "#/$defs/nullableDigest"},
+    "authorityDigest": {"$ref": "#/$defs/digest"},
+    "surfaceDigest": {"$ref": "#/$defs/digest"},
+    "changesDigest": {"$ref": "#/$defs/digest"},
+    "checksDigest": {"$ref": "#/$defs/digest"},
+    "bomDigest": {"$ref": "#/$defs/digest"},
+    "catalogDigests": {"type": "object", "additionalProperties": false, "required": ["authority", "detectors", "standards", "schemas"], "properties": {"authority": {"$ref": "#/$defs/digest"}, "detectors": {"$ref": "#/$defs/digest"}, "standards": {"$ref": "#/$defs/digest"}, "schemas": {"$ref": "#/$defs/digest"}}},
+    "evidenceManifestDigest": {"$ref": "#/$defs/digest"},
+    "requiredChecks": {"type": "array", "items": {"type": "string"}},
+    "completedChecks": {"type": "array", "items": {"type": "string"}},
+    "limitations": {"type": "array"},
+    "baselineTrust": {"enum": ["PROVISIONAL", "APPROVED", "LEGACY_ASSERTED"]},
+    "baselineApprovalDigest": {"$ref": "#/$defs/nullableDigest"},
+    "baselineApprovalKeyId": {"$ref": "#/$defs/nullableDigest"},
+    "baselineApprovalAcceptedBy": {"type": ["string", "null"], "minLength": 1},
+    "baselineApprovalMode": {"type": ["string", "null"], "enum": ["interactive-terminal", "noninteractive-explicit", null]},
+    "baselineApprovalIdentityProof": {"type": ["string", "null"], "enum": ["key-possession-only", null]},
+    "baselineApprovalHumanPresenceVerified": {"type": ["boolean", "null"], "enum": [false, null]}
+  },
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "nullableDigest": {"anyOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]}
+  }
+}

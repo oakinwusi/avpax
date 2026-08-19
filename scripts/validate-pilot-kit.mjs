@@ -7,6 +7,7 @@ const root = process.cwd();
 const required = [
   'SECURITY.md', 'SUPPORT.md', 'PRIVACY.md',
   'docs/PILOT_GUIDE.md', 'docs/OPERATOR_GUIDE.md', 'docs/EVIDENCE_HANDLING.md',
+  'docs/pilot/AGENT_ORCHESTRATION_SCENARIOS.md',
   'docs/pilot/SUCCESS_CRITERIA.md', 'docs/pilot/FEEDBACK_TEMPLATE.md',
   'docs/pilot/INCIDENT_CHECKLIST.md', 'docs/pilot/RELEASE_CHECKLIST.md',
   'fixtures/uncertain-agent/agent.js', 'fixtures/uncertain-agent/package.json', 'fixtures/uncertain-agent/avpax.release.yaml',
@@ -36,6 +37,7 @@ const files = report.files.map(({ path }) => path);
 const packaged = [
   'SECURITY.md', 'SUPPORT.md', 'PRIVACY.md', 'docs/PILOT_GUIDE.md', 'docs/OPERATOR_GUIDE.md',
   'docs/EVIDENCE_HANDLING.md', 'docs/pilot/SUCCESS_CRITERIA.md', 'docs/pilot/FEEDBACK_TEMPLATE.md',
+  'docs/pilot/AGENT_ORCHESTRATION_SCENARIOS.md',
   'docs/pilot/INCIDENT_CHECKLIST.md', 'docs/pilot/RELEASE_CHECKLIST.md', 'fixtures/uncertain-agent/agent.js',
   'fixtures/uncertain-agent/package.json', 'fixtures/uncertain-agent/avpax.release.yaml',
 ];

@@ -69,6 +69,8 @@ hidden or omitted agent. The machine result therefore reports
 `omissionDetection: "orchestrator-declared-only"`. See the complete
 [agent-orchestration workflow](docs/integrations/agent-orchestration.md),
 including a copyable LLM instruction and parallel-worktree guidance.
+Five replayable user stories are documented in
+[the real-life agent pilots](docs/pilot/AGENT_ORCHESTRATION_SCENARIOS.md).
 
 ## Use from source today
 

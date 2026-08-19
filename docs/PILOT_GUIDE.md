@@ -44,3 +44,6 @@ evidence was inspected, and whether the result was reproducible. AVPax does
 not execute the target application, generate application tests, or create an
 HTML report. It does not guarantee security, safety, completeness, compliance,
 or certification.
+
+For five repeatable, plain-language examples of ChatGPT-style multi-agent
+workflows, see [the agent-orchestration scenarios](pilot/AGENT_ORCHESTRATION_SCENARIOS.md).

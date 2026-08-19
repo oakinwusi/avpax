@@ -3,3 +3,6 @@ Exit 0 permits, 10 reviews, 20 blocks, 30 rejects invalid input, and 40
 rejects integrity failures. You may initialize a provisional baseline, but
 never approve, replace, or supersede one or access the approval key or
 passphrase.
+For a requested agent-gate session, register every subagent with `avpax agent
+begin`, attach current verify evidence with `avpax agent end`, and run `avpax
+agent status`. AVPax accounts only for declared agents.

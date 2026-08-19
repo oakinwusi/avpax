@@ -49,6 +49,27 @@ stderr. Use `--format human|json|auto` to choose explicitly. Pin the launcher
 version in repeatable automation, for example `npx --yes avpax-cli@0.1.0
 verify . --format json`.
 
+## Orchestrated agents
+
+An LLM or IDE can declare every subagent through AVPax without a vendor-specific
+plugin:
+
+```sh
+npx avpax-cli agent begin . --session implementation-42 \
+  --agent implementer --role implementation --task "Implement the change"
+npx avpax-cli verify . --format json
+npx avpax-cli agent end . --session implementation-42 \
+  --agent implementer --evidence .avpax/release-check/runs/<run-id>
+npx avpax-cli agent status . --session implementation-42
+```
+
+The status gate preserves PASS, REVIEW, and FAIL and refuses stale evidence.
+It accounts only for agents the orchestrator declares; it cannot discover a
+hidden or omitted agent. The machine result therefore reports
+`omissionDetection: "orchestrator-declared-only"`. See the complete
+[agent-orchestration workflow](docs/integrations/agent-orchestration.md),
+including a copyable LLM instruction and parallel-worktree guidance.
+
 ## Use from source today
 
 ```sh

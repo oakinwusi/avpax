@@ -2,3 +2,6 @@ Run `npx --yes avpax-cli@0.1.0 verify . --format json` before release. Treat exi
 0 as PASS, 10 as REVIEW, 20 as FAIL, 30 as invalid input, and 40 as integrity
 failure. You may run init only to create a PROVISIONAL baseline. Never run
 approve, use approval keys/passphrases, or replace or supersede a baseline.
+When an agent-gate session is requested, register every subagent with `avpax
+agent begin`, attach current verify evidence with `avpax agent end`, and finish
+with `avpax agent status`. AVPax cannot discover an agent you omit.

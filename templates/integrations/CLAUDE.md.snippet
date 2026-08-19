@@ -4,3 +4,6 @@ rejects integrity failures. Do not change policy, evidence, catalogs, or
 baselines to obtain PASS. Init may prepare only a PROVISIONAL baseline. Never
 run approve, access the approval key/passphrase, or replace or supersede a
 baseline.
+If an agent-gate session is requested, surround every subagent with `avpax
+agent begin` and `avpax agent end` using current verify evidence, then require
+`avpax agent status`. Do not claim AVPax can discover omitted agents.

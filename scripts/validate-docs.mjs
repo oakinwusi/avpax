@@ -6,6 +6,7 @@ const root = process.cwd();
 const required = [
   'docs/GETTING_STARTED.md',
   'docs/integrations/ai-coding-agents.md',
+  'docs/integrations/agent-orchestration.md',
   'docs/integrations/github-actions.md',
   'docs/integrations/ci-shell.md',
   'docs/PUBLISHING.md',

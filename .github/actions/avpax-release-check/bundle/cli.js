@@ -1,4 +1,4 @@
-import { applyBaselineTrust, assertSafePath, authorityCatalog, baselineApprovalPublicKeyId, baselineFromEvidence, canonicalJson, createBaseline, createBaselineApprovalEnvelope, createPolicy, diffAuthorities, diffSurfaces, EXIT, generateKeyPair, loadJson, loadYamlOrJson, makeEvidencePackage, policyDecision, safeWriteNoClobber, scanProject as rawScanProject, signEvidence, validateBaseline, validateBaselineCompatibility, validateConfig, validatePolicy, verifyAttestationFile, verifyBaselineApprovalFile, writeJson, writeJsonNoClobber } from './core.js';
+import { applyBaselineTrust, assertSafePath, authorityCatalog, baselineApprovalPublicKeyId, baselineFromEvidence, canonicalJson, createBaseline, createBaselineApprovalEnvelope, createPolicy, diffAuthorities, diffSurfaces, EXIT, generateKeyPair, loadJson, loadYamlOrJson, makeEvidencePackage, policyDecision, safeWriteNoClobber, scanProject as rawScanProject, signEvidence, validateBaseline, validateBaselineCompatibility, validateConfig, validatePolicy, verifyAttestationFile, verifyBaselineApprovalFile, verifyEvidenceManifest, writeJson, writeJsonNoClobber } from './core.js';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, lstatSync, chmodSync, readdirSync, rmdirSync, linkSync } from 'node:fs';
 import { dirname, join, resolve, relative as pathRelative } from 'node:path';
 import { homedir } from 'node:os';
@@ -10,6 +10,7 @@ const allowed = {
     init: ['help', 'accepted-by', 'allow-ci-init', 'format'], scan: ['output', 'config', 'policy', 'format', 'help'], baseline: ['from', 'output', 'accept', 'accepted-by', 'supersede', 'format', 'help'],
     approve: ['baseline', 'output', 'trusted-key', 'sign-key', 'accepted-by', 'accept', 'passphrase', 'confirm', 'supersede', 'format', 'help'],
     diff: ['baseline', 'candidate', 'output', 'format', 'help'], verify: ['baseline', 'approval', 'approval-key', 'policy', 'config', 'output', 'sign-key', 'signing-key', 'passphrase', 'no-sign', 'format', 'help'],
+    agent: ['session', 'agent', 'parent', 'role', 'task', 'evidence', 'format', 'help'],
     keygen: ['name', 'output-dir', 'output', 'passphrase', 'format', 'help'], 'verify-attestation': ['public-key', 'evidence', 'subject', 'format', 'help'], standards: ['format', 'help'],
 };
 const booleanFlags = new Set(['help', 'no-sign', 'allow-ci-init']);
@@ -47,12 +48,12 @@ function rejectGrammar(command, flags) { for (const [key, value] of Object.entri
 } if (command === 'verify' && flags['sign-key'] !== undefined && flags['signing-key'] !== undefined)
     throw Object.assign(new Error('use only one of --sign-key or --signing-key'), { exitCode: EXIT.INVALID }); if (command === 'verify' && flags['no-sign'] === true && (flags['sign-key'] !== undefined || flags['signing-key'] !== undefined))
     throw Object.assign(new Error('--no-sign cannot be combined with a signing key'), { exitCode: EXIT.INVALID }); }
-function validatePositionals(command, positional) { const max = { init: 1, scan: 1, baseline: 0, approve: 1, diff: 0, verify: 1, keygen: 0, 'verify-attestation': 1, standards: 0 }; const expected = max[command]; if (expected === undefined)
-    return; if (command === 'verify-attestation' ? positional.length !== 1 : positional.length > expected)
+function validatePositionals(command, positional) { const max = { init: 1, scan: 1, baseline: 0, approve: 1, diff: 0, verify: 1, agent: 2, keygen: 0, 'verify-attestation': 1, standards: 0 }; const expected = max[command]; if (expected === undefined)
+    return; if (command === 'verify-attestation' ? positional.length !== 1 : command === 'agent' ? positional.length < 1 || positional.length > 2 : positional.length > expected)
     throw Object.assign(new Error(`invalid positional arguments for ${command}`), { exitCode: EXIT.INVALID }); }
 function validateFormat(flags) { if (flags.format !== undefined && !['json', 'human', 'auto'].includes(textFlag(flags, 'format') ?? ''))
     throw Object.assign(new Error('--format must be human, json, or auto'), { exitCode: EXIT.INVALID }); }
-function usage(command) { const text = { init: 'avpax init [path] [--format human|json|auto]', scan: 'avpax scan [path] --output <dir> [--config <file>] [--policy <file>] [--format human|json|auto]', baseline: 'avpax baseline --from <evidence-dir> --output <file> --accept <label> --accepted-by <proposer> [--supersede <sha256>]', approve: 'avpax approve [path] [--accepted-by <human>] [--accept <label>] [--sign-key <file>] [--confirm <baseline-sha256>] [--supersede <approval-sha256>]', diff: 'avpax diff --baseline <file> --candidate <evidence-dir> [--output <file>]', verify: 'avpax verify [path] --baseline <file> --policy <file> --output <dir> [--approval <file>] [--approval-key <file>] [--sign-key <file>] [--no-sign] [--format human|json|auto]', keygen: 'avpax keygen --name <name> [--output-dir <dir>] [--passphrase <value>]', 'verify-attestation': 'avpax verify-attestation <envelope> --public-key <file>... --evidence <dir> [--subject <path>]', standards: 'avpax standards [--format human|json|auto]' }; console.log(command ? `${text[command] ?? `avpax ${command}`}\n` : 'AVPax — deterministic AI release checks for AI-generated applications\n\nCommands: init scan baseline approve verify diff keygen verify-attestation standards\n'); }
+function usage(command) { const text = { init: 'avpax init [path] [--format human|json|auto]', scan: 'avpax scan [path] --output <dir> [--config <file>] [--policy <file>] [--format human|json|auto]', baseline: 'avpax baseline --from <evidence-dir> --output <file> --accept <label> --accepted-by <proposer> [--supersede <sha256>]', approve: 'avpax approve [path] [--accepted-by <label>] [--accept <label>] [--sign-key <file>] [--confirm <baseline-sha256>] [--supersede <approval-sha256>]', diff: 'avpax diff --baseline <file> --candidate <evidence-dir> [--output <file>]', verify: 'avpax verify [path] --baseline <file> --policy <file> --output <dir> [--approval <file>] [--approval-key <file>] [--sign-key <file>] [--no-sign] [--format human|json|auto]', agent: 'avpax agent begin|end|status [path] --session <id> [--agent <id>] [--parent <id>] [--role <role>] [--task <description>] [--evidence <dir>]', keygen: 'avpax keygen --name <name> [--output-dir <dir>] [--passphrase <value>]', 'verify-attestation': 'avpax verify-attestation <envelope> --public-key <file>... --evidence <dir> [--subject <path>]', standards: 'avpax standards [--format human|json|auto]' }; console.log(command ? `${text[command] ?? `avpax ${command}`}\n` : 'AVPax — deterministic AI release checks for AI-generated applications\n\nCommands: init scan baseline approve verify diff agent keygen verify-attestation standards\n'); }
 function projectArg(a) { return resolve(a.positional[0] ?? '.'); }
 function outputArg(a, project) { return resolve(textFlag(a.flags, 'output', `${project}/.avpax/release-check/run`)); }
 const GITIGNORE_BEGIN = '# >>> AVPax generated state v1 (managed by avpax init) >>>';
@@ -307,7 +308,7 @@ function resultEnvelope(value, command) {
     const evidence = raw.evidence && typeof raw.evidence === 'object' ? { runId: raw.evidence.runId ?? null, path: stable(raw.evidence.path), manifestDigest: raw.evidence.manifestDigest ?? null, attestationPath: stable(raw.evidence.attestationPath) } : { runId: null, path: null, manifestDigest: null, attestationPath: null };
     return { ...raw, output: stable(raw.output), schemaVersion: 1, command, outcome, exitCode: code, reasonCodes: Array.isArray(raw.reasonCodes) ? raw.reasonCodes : [], summary: typeof raw.summary === 'string' ? raw.summary : `${command} completed`, nextAction: typeof raw.nextAction === 'string' ? raw.nextAction : (outcome === 'PASS' || outcome === 'SUCCESS' ? 'No action required.' : 'Inspect the evidence and resolve the reported findings before release.'), project: typeof raw.project === 'string' ? raw.project : null, releaseDigest: typeof raw.releaseDigest === 'string' ? raw.releaseDigest : null, baselineDigest: typeof raw.baselineDigest === 'string' ? raw.baselineDigest : null, coverage, changes, evidence };
 }
-const RESULT_FIELDS = new Set(['schemaVersion', 'command', 'outcome', 'exitCode', 'reasonCodes', 'summary', 'nextAction', 'project', 'releaseDigest', 'baselineDigest', 'coverage', 'changes', 'evidence', 'verdict', 'output', 'baselinePath', 'outputDir', 'fingerprint', 'standards', 'retrieved', 'localCatalogVersion', 'localArtifacts', 'localArtifactDigestManifest', 'localArtifactDigests', 'catalogDigests', 'data', 'surfaceChanges', 'surfaceSummary', 'changesDetail', 'reason', 'valid', 'baselineReleaseDigest', 'checkedAt', 'policyDigest', 'configDigest', 'authorityDigest', 'surfaceDigest', 'changesDigest', 'checksDigest', 'bomDigest', 'evidenceManifestDigest', 'requiredChecks', 'completedChecks', 'limitations', 'baselineTrust', 'approvalPath', 'approvalDigest', 'approverKeyId', 'acceptedBy', 'approvalMode', 'identityProof', 'humanPresenceVerified', 'trustedKeyPath']);
+const RESULT_FIELDS = new Set(['schemaVersion', 'command', 'outcome', 'exitCode', 'reasonCodes', 'summary', 'nextAction', 'project', 'releaseDigest', 'baselineDigest', 'coverage', 'changes', 'evidence', 'verdict', 'output', 'baselinePath', 'outputDir', 'fingerprint', 'standards', 'retrieved', 'localCatalogVersion', 'localArtifacts', 'localArtifactDigestManifest', 'localArtifactDigests', 'catalogDigests', 'data', 'surfaceChanges', 'surfaceSummary', 'changesDetail', 'reason', 'valid', 'baselineReleaseDigest', 'checkedAt', 'policyDigest', 'configDigest', 'authorityDigest', 'surfaceDigest', 'changesDigest', 'checksDigest', 'bomDigest', 'evidenceManifestDigest', 'requiredChecks', 'completedChecks', 'limitations', 'baselineTrust', 'approvalPath', 'approvalDigest', 'approverKeyId', 'acceptedBy', 'approvalMode', 'identityProof', 'humanPresenceVerified', 'trustedKeyPath', 'agentGate']);
 const DIGEST = /^[0-9a-f]{64}$/;
 function closedObject(value, fields, required, label) { if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error(`invalid ${label}`); for (const key of Object.keys(value))
@@ -348,6 +349,19 @@ function validateGap(value, label) { closedObject(value, new Set(['code', 'sourc
     throw new Error(`invalid ${label}`); optionalDigest(value.evidenceSha256, `${label}.evidenceSha256`); }
 function validateData(value) { closedObject(value, new Set(['authoritySummary', 'surfaceSummary', 'informational']), ['authoritySummary', 'surfaceSummary', 'informational'], 'data'); validateSummary(value.authoritySummary, 'data.authoritySummary'); validateSummary(value.surfaceSummary, 'data.surfaceSummary'); if (value.informational !== true)
     throw new Error('invalid data.informational'); }
+function validateAgentGateResult(value) {
+    closedObject(value, new Set(['sessionId', 'registered', 'active', 'pass', 'review', 'fail', 'recordsDigest', 'omissionDetection', 'agents']), ['sessionId', 'registered', 'active', 'pass', 'review', 'fail', 'recordsDigest', 'omissionDetection', 'agents'], 'agentGate');
+    if (typeof value.sessionId !== 'string' || !value.sessionId || value.omissionDetection !== 'orchestrator-declared-only')
+        throw new Error('invalid agentGate');
+    for (const key of ['registered', 'active', 'pass', 'review', 'fail'])
+        if (!Number.isInteger(value[key]) || value[key] < 0)
+            throw new Error(`invalid agentGate.${key}`);
+    optionalDigest(value.recordsDigest, 'agentGate.recordsDigest');
+    if (!Array.isArray(value.agents) || value.agents.length !== value.registered)
+        throw new Error('invalid agentGate.agents');
+    value.agents.forEach((agent, index) => { closedObject(agent, new Set(['agentId', 'parentAgentId', 'role', 'state', 'verdict']), ['agentId', 'parentAgentId', 'role', 'state', 'verdict'], `agentGate.agents[${index}]`); if (typeof agent.agentId !== 'string' || !agent.agentId || agent.parentAgentId !== null && typeof agent.parentAgentId !== 'string' || typeof agent.role !== 'string' || !agent.role || !['ACTIVE', 'COMPLETED'].includes(agent.state) || agent.verdict !== null && !['PASS', 'REVIEW', 'FAIL'].includes(agent.verdict))
+        throw new Error(`invalid agentGate.agents[${index}]`); });
+}
 export function validateCliResult(value) {
     closedObject(value, RESULT_FIELDS, ['schemaVersion', 'command', 'outcome', 'exitCode', 'reasonCodes', 'summary', 'nextAction', 'project', 'releaseDigest', 'baselineDigest', 'coverage', 'changes', 'evidence'], 'CLI result');
     if (value.schemaVersion !== 1 || typeof value.command !== 'string' || !['SUCCESS', 'PASS', 'REVIEW', 'FAIL', 'ERROR'].includes(value.outcome) || ![0, 10, 20, 30, 40, 50, 70].includes(value.exitCode) || !Array.isArray(value.reasonCodes) || value.reasonCodes.some((x) => typeof x !== 'string') || typeof value.summary !== 'string' || typeof value.nextAction !== 'string')
@@ -430,6 +444,8 @@ export function validateCliResult(value) {
             throw new Error('invalid changesDetail');
         value.changesDetail.forEach((change, index) => validateChange(change, `changesDetail[${index}]`));
     }
+    if (value.agentGate !== undefined)
+        validateAgentGateResult(value.agentGate);
     for (const key of ['baselineReleaseDigest', 'policyDigest', 'configDigest', 'authorityDigest', 'surfaceDigest', 'changesDigest', 'checksDigest', 'bomDigest', 'evidenceManifestDigest'])
         if (value[key] !== undefined)
             optionalDigest(value[key], key);
@@ -501,6 +517,14 @@ export function renderHuman(result, detail = '') {
             lines.push('Identity proof: key possession only');
         if (result.humanPresenceVerified === false)
             lines.push('Human presence verified: no');
+    }
+    else if (result.command === 'agent') {
+        const gate = result.agentGate;
+        if (gate) {
+            lines.push(`Agent session: ${gate.sessionId}`);
+            lines.push(`Agents: ${gate.registered} registered, ${gate.active} active, ${gate.pass} PASS, ${gate.review} REVIEW, ${gate.fail} FAIL`);
+            lines.push('Coverage boundary: orchestrator-declared agents only');
+        }
     }
     else if (result.command === 'diff') {
         lines.push('✓ Baseline/candidate comparison completed');
@@ -646,6 +670,79 @@ async function confirmExactBaseline(flags, baseline, digest) {
     }
     return 'interactive-terminal';
 }
+const SAFE_AGENT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const agentError = (message, exitCode = EXIT.INVALID) => Object.assign(new Error(message), { exitCode });
+function agentId(value, label) { if (!value || !SAFE_AGENT_ID.test(value))
+    throw agentError(`${label} must match ${SAFE_AGENT_ID}`); return value; }
+function agentGateDirectory(project, sessionId) { const path = resolve(project, '.avpax/release-check/runs/agent-gate', sessionId); assertSafePath(path); return path; }
+function agentBeginPath(project, sessionId, id) { return join(agentGateDirectory(project, sessionId), `${id}.begin.json`); }
+function agentEndPath(project, sessionId, id) { return join(agentGateDirectory(project, sessionId), `${id}.end.json`); }
+const recordDigest = (value) => createHash('sha256').update(canonicalJson(value)).digest('hex');
+function validateAgentBeginRecord(value) {
+    const keys = ['agentId', 'parentAgentId', 'role', 'schemaVersion', 'sessionId', 'startedReleaseDigest', 'taskDigest'];
+    if (!value || typeof value !== 'object' || Array.isArray(value) || canonicalJson(Object.keys(value).sort()) !== canonicalJson(keys) || value.schemaVersion !== 1 || !SAFE_AGENT_ID.test(value.sessionId) || !SAFE_AGENT_ID.test(value.agentId) || value.parentAgentId !== null && !SAFE_AGENT_ID.test(value.parentAgentId) || typeof value.role !== 'string' || !value.role.trim() || value.role.length > 128 || !DIGEST.test(value.taskDigest) || !DIGEST.test(value.startedReleaseDigest))
+        throw agentError('invalid agent begin record', EXIT.INTEGRITY);
+}
+function validateAgentEndRecord(value) {
+    const keys = ['agentId', 'baselineTrust', 'beginDigest', 'evidenceManifestDigest', 'reasonCodes', 'releaseDigest', 'schemaVersion', 'sessionId', 'verdict'];
+    if (!value || typeof value !== 'object' || Array.isArray(value) || canonicalJson(Object.keys(value).sort()) !== canonicalJson(keys) || value.schemaVersion !== 1 || !SAFE_AGENT_ID.test(value.sessionId) || !SAFE_AGENT_ID.test(value.agentId) || !DIGEST.test(value.beginDigest) || !['PASS', 'REVIEW', 'FAIL'].includes(value.verdict) || !Array.isArray(value.reasonCodes) || value.reasonCodes.some((code) => typeof code !== 'string') || !DIGEST.test(value.releaseDigest) || !DIGEST.test(value.evidenceManifestDigest) || !['PROVISIONAL', 'APPROVED', 'LEGACY_ASSERTED'].includes(value.baselineTrust))
+        throw agentError('invalid agent end record', EXIT.INTEGRITY);
+}
+function readAgentRecord(path, kind) {
+    assertSafePath(path);
+    if (!existsSync(path) || lstatSync(path).isSymbolicLink() || !lstatSync(path).isFile())
+        throw agentError(`agent ${kind} record is unavailable or unsafe`, EXIT.INTEGRITY);
+    const value = loadJson(path);
+    if (kind === 'begin')
+        validateAgentBeginRecord(value);
+    else
+        validateAgentEndRecord(value);
+    return value;
+}
+function agentGateSnapshot(project, sessionId) {
+    const dir = agentGateDirectory(project, sessionId);
+    const empty = () => ({ sessionId, registered: 0, active: 0, pass: 0, review: 0, fail: 0, recordsDigest: null, omissionDetection: 'orchestrator-declared-only', agents: [] });
+    if (!existsSync(dir))
+        return empty();
+    const st = lstatSync(dir);
+    if (!st.isDirectory() || st.isSymbolicLink())
+        throw agentError('agent gate directory is unsafe', EXIT.INTEGRITY);
+    const names = readdirSync(dir).sort();
+    if (names.some((name) => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(?:begin|end)\.json$/.test(name)))
+        throw agentError('unexpected file in agent gate directory', EXIT.INTEGRITY);
+    const beginNames = names.filter((name) => name.endsWith('.begin.json'));
+    const beginIds = new Set(beginNames.map((name) => name.slice(0, -'.begin.json'.length)));
+    const endIds = names.filter((name) => name.endsWith('.end.json')).map((name) => name.slice(0, -'.end.json'.length));
+    if (endIds.some((id) => !beginIds.has(id)))
+        throw agentError('agent completion has no matching begin record', EXIT.INTEGRITY);
+    const records = beginNames.map((name) => { const begin = readAgentRecord(join(dir, name), 'begin'); if (begin.sessionId !== sessionId || begin.agentId !== name.slice(0, -'.begin.json'.length))
+        throw agentError('agent begin record binding mismatch', EXIT.INTEGRITY); const endPath = agentEndPath(project, sessionId, begin.agentId); const end = existsSync(endPath) ? readAgentRecord(endPath, 'end') : null; if (end && (end.sessionId !== sessionId || end.agentId !== begin.agentId || end.beginDigest !== recordDigest(begin)))
+        throw agentError('agent end record binding mismatch', EXIT.INTEGRITY); return { begin, end }; });
+    const ids = new Set(records.map(({ begin }) => begin.agentId));
+    for (const { begin } of records)
+        if (begin.parentAgentId && (!ids.has(begin.parentAgentId) || begin.parentAgentId === begin.agentId))
+            throw agentError('agent parent binding is invalid', EXIT.INTEGRITY);
+    const visit = (id, trail = new Set()) => { if (trail.has(id))
+        throw agentError('agent parent cycle detected', EXIT.INTEGRITY); const record = records.find(({ begin }) => begin.agentId === id); if (!record?.begin.parentAgentId)
+        return; const next = new Set(trail); next.add(id); visit(record.begin.parentAgentId, next); };
+    for (const id of ids)
+        visit(id);
+    const agents = records.map(({ begin, end }) => ({ agentId: begin.agentId, parentAgentId: begin.parentAgentId, role: begin.role, state: end ? 'COMPLETED' : 'ACTIVE', verdict: end?.verdict ?? null })).sort((a, b) => Buffer.from(a.agentId).compare(Buffer.from(b.agentId)));
+    const snapshot = { sessionId, registered: agents.length, active: agents.filter((agent) => agent.state === 'ACTIVE').length, pass: agents.filter((agent) => agent.verdict === 'PASS').length, review: agents.filter((agent) => agent.verdict === 'REVIEW').length, fail: agents.filter((agent) => agent.verdict === 'FAIL').length, recordsDigest: records.length ? recordDigest(records.map(({ begin, end }) => ({ begin, end }))) : null, omissionDetection: 'orchestrator-declared-only', agents };
+    return snapshot;
+}
+function agentGateDecision(snapshot) {
+    if (!snapshot.registered)
+        return { verdict: 'REVIEW', exitCode: EXIT.REVIEW, reasonCodes: ['agent-gate.none-registered'] };
+    if (snapshot.fail)
+        return { verdict: 'FAIL', exitCode: EXIT.FAIL, reasonCodes: ['agent-gate.agent-failed'] };
+    if (snapshot.active)
+        return { verdict: 'REVIEW', exitCode: EXIT.REVIEW, reasonCodes: ['agent-gate.agent-active'] };
+    if (snapshot.review)
+        return { verdict: 'REVIEW', exitCode: EXIT.REVIEW, reasonCodes: ['agent-gate.agent-review'] };
+    return { verdict: 'PASS', exitCode: EXIT.PASS, reasonCodes: ['agent-gate.clean'] };
+}
+function currentAgentRelease(project) { const configPath = resolve(project, 'avpax.release.yaml'); const config = existsSync(configPath) ? loadYamlOrJson(configPath) : { version: 1 }; validateConfig(config); return scanProject(project, config).release.releaseDigest; }
 export async function runCli(argv) {
     const a = args(argv);
     const command = a.positional.shift();
@@ -664,6 +761,89 @@ export async function runCli(argv) {
     if (command === 'standards') {
         const c = authorityCatalog();
         emit({ schemaVersion: 1, command: 'standards', outcome: 'SUCCESS', exitCode: 0, reasonCodes: [], summary: 'Standards catalog loaded offline', standards: c.standards, retrieved: '2026-08-08', localCatalogVersion: c.version, localArtifacts: c.localArtifacts, localArtifactDigestManifest: c.localArtifactDigestManifest, localArtifactDigests: c.localArtifactDigests, catalogDigests: c.catalogDigests }, 'Standards catalog loaded offline', a.flags, command);
+        return;
+    }
+    if (command === 'agent') {
+        const operation = a.positional[0];
+        if (!['begin', 'end', 'status'].includes(operation))
+            throw agentError('agent operation must be begin, end, or status');
+        const project = resolve(a.positional[1] ?? '.');
+        assertSafePath(project);
+        const sessionId = agentId(textFlag(a.flags, 'session') ?? process.env.AVPAX_AGENT_SESSION, '--session');
+        if (operation === 'begin') {
+            const id = agentId(textFlag(a.flags, 'agent'), '--agent');
+            const parent = textFlag(a.flags, 'parent');
+            const parentId = parent === undefined ? null : agentId(parent, '--parent');
+            const role = textFlag(a.flags, 'role');
+            const task = textFlag(a.flags, 'task');
+            if (!role?.trim() || role.length > 128)
+                throw agentError('--role is required and must be at most 128 characters');
+            if (!task?.trim() || task.length > 4096)
+                throw agentError('--task is required and must be at most 4096 characters');
+            if (a.flags.evidence !== undefined)
+                throw agentError('--evidence is valid only for agent end');
+            if (parentId) {
+                const parentPath = agentBeginPath(project, sessionId, parentId);
+                if (!existsSync(parentPath))
+                    throw agentError('parent agent must be registered before its child');
+                readAgentRecord(parentPath, 'begin');
+            }
+            const begin = { schemaVersion: 1, sessionId, agentId: id, parentAgentId: parentId, role: role.trim(), taskDigest: createHash('sha256').update(task).digest('hex'), startedReleaseDigest: currentAgentRelease(project) };
+            const path = agentBeginPath(project, sessionId, id);
+            if (existsSync(agentEndPath(project, sessionId, id)))
+                throw agentError('completed agent identifiers cannot be reused', EXIT.INTEGRITY);
+            if (existsSync(path)) {
+                const existing = readAgentRecord(path, 'begin');
+                if (canonicalJson(existing) !== canonicalJson(begin))
+                    throw agentError('agent identifier is already registered with different inputs', EXIT.INTEGRITY);
+            }
+            else
+                writeJsonNoClobber(path, begin);
+            const snapshot = agentGateSnapshot(project, sessionId);
+            emit({ command, outcome: 'SUCCESS', exitCode: EXIT.PASS, reasonCodes: ['agent-gate.registered'], summary: `Registered agent ${id} in session ${sessionId}`, nextAction: 'Run the agent task, run avpax verify for the resulting project state, then attach that evidence with avpax agent end.', project, releaseDigest: begin.startedReleaseDigest, agentGate: snapshot }, `Registered agent ${id}`, a.flags, command);
+            return;
+        }
+        if (operation === 'end') {
+            if (a.flags.parent !== undefined || a.flags.role !== undefined || a.flags.task !== undefined)
+                throw agentError('--parent, --role, and --task are valid only for agent begin');
+            const id = agentId(textFlag(a.flags, 'agent'), '--agent');
+            const evidenceRaw = textFlag(a.flags, 'evidence');
+            if (!evidenceRaw)
+                throw agentError('--evidence is required for agent end');
+            const evidenceDir = resolve(evidenceRaw);
+            assertSafePath(evidenceDir);
+            const begin = readAgentRecord(agentBeginPath(project, sessionId, id), 'begin');
+            verifyEvidenceManifest(evidenceDir, true);
+            const decision = loadJson(join(evidenceDir, 'decision.json'));
+            const manifest = loadJson(join(evidenceDir, 'evidence-manifest.json'));
+            const release = loadJson(join(evidenceDir, 'release-index.json'));
+            if (!['PASS', 'REVIEW', 'FAIL'].includes(decision.verdict) || !['PROVISIONAL', 'APPROVED', 'LEGACY_ASSERTED'].includes(decision.baselineTrust) || !Array.isArray(decision.reasonCodes) || decision.reasonCodes.some((code) => typeof code !== 'string') || !DIGEST.test(manifest.manifestDigest) || !DIGEST.test(release.releaseDigest))
+                throw agentError('agent completion requires evidence from avpax verify', EXIT.INTEGRITY);
+            const currentReleaseDigest = currentAgentRelease(project);
+            if (release.releaseDigest !== currentReleaseDigest || decision.releaseDigest !== currentReleaseDigest)
+                throw agentError('agent evidence does not cover the current project state; run avpax verify again', EXIT.INTEGRITY);
+            const end = { schemaVersion: 1, sessionId, agentId: id, beginDigest: recordDigest(begin), verdict: decision.verdict, reasonCodes: [...decision.reasonCodes], releaseDigest: currentReleaseDigest, evidenceManifestDigest: manifest.manifestDigest, baselineTrust: decision.baselineTrust };
+            const path = agentEndPath(project, sessionId, id);
+            if (existsSync(path)) {
+                const existing = readAgentRecord(path, 'end');
+                if (canonicalJson(existing) !== canonicalJson(end))
+                    throw agentError('agent completion already exists with different evidence', EXIT.INTEGRITY);
+            }
+            else
+                writeJsonNoClobber(path, end);
+            const snapshot = agentGateSnapshot(project, sessionId);
+            const emitted = emit({ command, outcome: end.verdict, verdict: end.verdict, exitCode: end.verdict === 'PASS' ? EXIT.PASS : end.verdict === 'REVIEW' ? EXIT.REVIEW : EXIT.FAIL, reasonCodes: [`agent-gate.agent-${end.verdict.toLowerCase()}`, ...end.reasonCodes], summary: `Recorded ${end.verdict} evidence for agent ${id}`, nextAction: end.verdict === 'PASS' ? 'Register or complete the remaining agents, then run avpax agent status.' : 'Resolve the attached AVPax findings, create fresh evidence, and use a new agent identifier for the new work attempt.', project, releaseDigest: end.releaseDigest, baselineTrust: end.baselineTrust, agentGate: snapshot }, `Recorded ${end.verdict} evidence for agent ${id}`, a.flags, command);
+            if (emitted.exitCode !== EXIT.PASS)
+                throw Object.assign(new Error(`agent completion ${end.verdict}`), { exitCode: emitted.exitCode, cliResultEmitted: true });
+            return;
+        }
+        if (a.flags.agent !== undefined || a.flags.parent !== undefined || a.flags.role !== undefined || a.flags.task !== undefined || a.flags.evidence !== undefined)
+            throw agentError('agent status accepts only --session and --format');
+        const snapshot = agentGateSnapshot(project, sessionId);
+        const gate = agentGateDecision(snapshot);
+        const emitted = emit({ command, outcome: gate.verdict, verdict: gate.verdict, exitCode: gate.exitCode, reasonCodes: gate.reasonCodes, summary: `Agent gate ${gate.verdict} for session ${sessionId}`, nextAction: gate.verdict === 'PASS' ? 'Run the final avpax verify and continue normal release review.' : 'Complete active agents or resolve their attached REVIEW/FAIL evidence.', project, agentGate: snapshot }, `Agent gate ${gate.verdict}`, a.flags, command);
+        if (emitted.exitCode !== EXIT.PASS)
+            throw Object.assign(new Error(`agent gate ${gate.verdict}`), { exitCode: emitted.exitCode, cliResultEmitted: true });
         return;
     }
     if (command === 'init') {

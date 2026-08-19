@@ -24,6 +24,7 @@
     "docs/APPROVAL_TRUST_MODEL.md",
     "docs/STANDARDS_BASELINE.md",
     "docs/integrations/ai-coding-agents.md",
+    "docs/integrations/agent-orchestration.md",
     "docs/integrations/ci-shell.md",
     "docs/integrations/github-actions.md",
     "SECURITY.md",

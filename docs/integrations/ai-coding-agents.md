@@ -32,3 +32,9 @@ context is the authorization boundary.
 
 Copyable examples are provided for common instruction-file conventions; no
 vendor integration is implied.
+
+When an orchestrator is asked to route every subagent through AVPax, use the
+[`agent begin` → `verify` → `agent end` → `agent status`
+protocol](agent-orchestration.md). It records parent/child relationships and
+requires current AVPax evidence for every declared agent while explicitly
+reporting that AVPax cannot discover an agent the orchestrator omitted.

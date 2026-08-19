@@ -3,3 +3,6 @@ preserve the exit code. Exit 0 permits, 10 reviews, 20 blocks, 30 rejects
 invalid input, and 40 rejects integrity failures. Init may create a provisional
 baseline; approval, replacement, and supersession require a separately
 controlled signing key that must not be available to this agent.
+When an agent-gate session is requested, use `avpax agent begin` and `avpax
+agent end` for every declared subagent and finish with `avpax agent status`.
+AVPax cannot discover an agent the orchestrator omits.

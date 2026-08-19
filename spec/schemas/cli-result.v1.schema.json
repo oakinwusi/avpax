@@ -57,7 +57,8 @@
     "approvalMode": {"type": ["string", "null"], "enum": ["interactive-terminal", "noninteractive-explicit", null]},
     "identityProof": {"type": ["string", "null"], "enum": ["key-possession-only", null]},
     "humanPresenceVerified": {"type": ["boolean", "null"], "enum": [false, null]},
-    "trustedKeyPath": {"type": "string"}
+    "trustedKeyPath": {"type": "string"},
+    "agentGate": {"$ref": "#/$defs/agentGate"}
   },
   "$defs": {
     "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
@@ -78,6 +79,8 @@
     "standard": {"type": "object", "additionalProperties": false, "required": ["id", "version", "status", "retrieved", "url"], "properties": {"id": {"type": "string"}, "version": {"type": "string"}, "status": {"type": "string"}, "retrieved": {"type": "string"}, "url": {"type": "string"}, "localSchema": {"type": "string"}, "localSchemaSha256": {"type": "string"}, "statementType": {"type": "string"}, "mappingRevision": {"type": "string"}}},
     "catalogDigests": {"type": "object", "additionalProperties": false, "required": ["authority", "detectors", "standards", "schemas"], "properties": {"authority": {"type": "string"}, "detectors": {"type": "string"}, "standards": {"type": "string"}, "schemas": {"type": "string"}}},
     "artifactDigests": {"type": "object", "additionalProperties": false, "required": ["cyclonedx", "catalogs", "mappingRevision"], "properties": {"cyclonedx": {"type": "string"}, "catalogs": {"$ref": "#/$defs/catalogDigests"}, "mappingRevision": {"type": "string"}}},
+    "agentGateAgent": {"type": "object", "additionalProperties": false, "required": ["agentId", "parentAgentId", "role", "state", "verdict"], "properties": {"agentId": {"type": "string", "minLength": 1}, "parentAgentId": {"type": ["string", "null"]}, "role": {"type": "string", "minLength": 1}, "state": {"enum": ["ACTIVE", "COMPLETED"]}, "verdict": {"type": ["string", "null"], "enum": ["PASS", "REVIEW", "FAIL", null]}}},
+    "agentGate": {"type": "object", "additionalProperties": false, "required": ["sessionId", "registered", "active", "pass", "review", "fail", "recordsDigest", "omissionDetection", "agents"], "properties": {"sessionId": {"type": "string", "minLength": 1}, "registered": {"type": "integer", "minimum": 0}, "active": {"type": "integer", "minimum": 0}, "pass": {"type": "integer", "minimum": 0}, "review": {"type": "integer", "minimum": 0}, "fail": {"type": "integer", "minimum": 0}, "recordsDigest": {"$ref": "#/$defs/nullableDigest"}, "omissionDetection": {"const": "orchestrator-declared-only"}, "agents": {"type": "array", "items": {"$ref": "#/$defs/agentGateAgent"}}}},
     "diffData": {"type": "object", "additionalProperties": false, "required": ["authoritySummary", "surfaceSummary", "informational"], "properties": {"authoritySummary": {"$ref": "#/$defs/summary"}, "surfaceSummary": {"$ref": "#/$defs/summary"}, "informational": {"const": true}}}
   }
 }

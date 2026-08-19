@@ -19,6 +19,11 @@ AVPax proves possession of that trusted key, not that the caller is human.
 The signer label is self-asserted and every approval reports
 `humanPresenceVerified: false`.
 
+For orchestrated subagents, the IDE-neutral commands are `agent begin`,
+ordinary `verify`, `agent end --evidence <dir>`, and final `agent status`.
+AVPax accounts for agents declared by the orchestrator and explicitly does not
+claim discovery of omitted agents.
+
 It installs and invokes the exact published `@oakinwusi/avpax@0.1.0` core
 package. The launcher contains no application logic, install scripts,
 telemetry, network client, or additional runtime authority. Its dependency is
